@@ -29,7 +29,7 @@ WORKDIR /app
 COPY --from=builder /app/target/release/reverse-academy-api .
 COPY --from=builder /app/migrations/ migrations/
 
-RUN chown -R appuser:appuser /app
+RUN mkdir /data && chown -R appuser:appuser /app /data
 
 USER appuser
 
