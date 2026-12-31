@@ -47,6 +47,61 @@ export function createChecker(ts: typeof TS, libs: Record<string, string>): Chec
 		types: [],
 		strict: true
 	};
+	/**
+	 * Calls `__tick` on every turn of a loop and in every function, so that a program which never ends
+	 * stops by itself. Browsers let a busy worker run for up to two seconds after `terminate()`: long
+	 * enough to fill the memory of a phone.
+	 */
+	const guard: TS.TransformerFactory<TS.SourceFile> = (context) => {
+		const { factory } = context;
+		const call = () => factory.createCallExpression(factory.createIdentifier('__tick'), undefined, []);
+		const block = (body: TS.Statement) =>
+			factory.createBlock(
+				[factory.createExpressionStatement(call()), ...(ts.isBlock(body) ? body.statements : [body])],
+				true
+			);
+		const visit = (node: TS.Node): TS.Node => {
+			const seen = ts.visitEachChild(node, visit, context);
+			if (ts.isWhileStatement(seen)) {
+				return factory.updateWhileStatement(seen, seen.expression, block(seen.statement));
+			}
+			if (ts.isDoStatement(seen)) {
+				return factory.updateDoStatement(seen, block(seen.statement), seen.expression);
+			}
+			if (ts.isForStatement(seen)) {
+				const { initializer, condition, incrementor, statement } = seen;
+				return factory.updateForStatement(seen, initializer, condition, incrementor, block(statement));
+			}
+			if (ts.isForInStatement(seen)) {
+				return factory.updateForInStatement(seen, seen.initializer, seen.expression, block(seen.statement));
+			}
+			if (ts.isForOfStatement(seen)) {
+				const { awaitModifier, initializer, expression, statement } = seen;
+				return factory.updateForOfStatement(seen, awaitModifier, initializer, expression, block(statement));
+			}
+			if (ts.isArrowFunction(seen)) {
+				const { modifiers, typeParameters, parameters, type, equalsGreaterThanToken, body } = seen;
+				const next = ts.isBlock(body)
+					? block(body)
+					: factory.createParenthesizedExpression(factory.createComma(call(), body));
+				return factory.updateArrowFunction(
+					seen, modifiers, typeParameters, parameters, type, equalsGreaterThanToken, next
+				);
+			}
+			if (
+				ts.isFunctionDeclaration(seen) ||
+				ts.isFunctionExpression(seen) ||
+				ts.isMethodDeclaration(seen) ||
+				ts.isAccessor(seen)
+			) {
+				const { body } = seen;
+				return ts.visitEachChild(seen, (child) => (child === body ? block(body!) : child), context);
+			}
+			return seen;
+		};
+		return (file) => ts.visitNode(file, visit, ts.isSourceFile);
+	};
+
 	const libFiles = new Map<string, TS.SourceFile>();
 
 	function parse(code: string): TS.SourceFile {
@@ -91,7 +146,7 @@ export function createChecker(ts: typeof TS, libs: Record<string, string>): Chec
 			main,
 			errors,
 			emit() {
-				program.emit(main);
+				program.emit(main, undefined, undefined, undefined, { after: [guard] });
 				return js;
 			}
 		};
@@ -177,7 +232,8 @@ export function createChecker(ts: typeof TS, libs: Record<string, string>): Chec
 		}
 		text += `\n;console.log(${JSON.stringify(PROBE)});\n{ ${replay.probe?.code ?? ''} }`;
 		// The program itself was already checked: only its types have to go.
-		return ts.transpileModule(text, { compilerOptions: options }).outputText;
+		return ts.transpileModule(text, { compilerOptions: options, transformers: { after: [guard] } })
+			.outputText;
 	}
 
 	return {

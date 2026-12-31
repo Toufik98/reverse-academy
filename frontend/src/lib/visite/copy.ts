@@ -54,7 +54,9 @@ export interface TourCopy {
 	/** Above what the program prints when it runs again with other data. */
 	again: string;
 	changed: string;
-	unfinished: string;
+	/** On arrival, after a run that the page did not survive. */
+	crashed: string;
+	crashedText: string;
 	printed: string;
 	nothing: string;
 	wanted: string;
@@ -172,7 +174,9 @@ const en: TourCopy = {
 	},
 	again: 'Printed with other data',
 	changed: 'You repaired this program, then changed it. Run it again to check it.',
-	unfinished: 'The last run did not finish. Your code is still here: read it again before you run it.',
+	crashed: 'The last program brought the page down',
+	crashedText:
+		'It probably filled the memory. Your code is still here, and nothing has been run again. Look for a list or an array that keeps growing.',
 	printed: 'Printed',
 	nothing: 'nothing',
 	wanted: 'Expected',
@@ -306,7 +310,9 @@ const fr: TourCopy = {
 	},
 	again: "Affiché avec d'autres données",
 	changed: "Vous avez réparé ce programme, puis changé le code. Relancez-le pour le vérifier.",
-	unfinished: "Le dernier essai ne s'est pas terminé. Votre code est toujours là : relisez-le avant de le relancer.",
+	crashed: 'Le dernier programme a fait tomber la page',
+	crashedText:
+		"Il a sans doute rempli la mémoire. Votre code est toujours là, et rien n'a été relancé. Cherchez une liste ou un tableau qui grandit sans fin.",
 	printed: 'Affiché',
 	nothing: 'rien',
 	wanted: 'Attendu',

@@ -1,7 +1,16 @@
-(function (/** @type {Function} */ program, /** @type {number} */ limit) {
+(function (/** @type {Function} */ program, /** @type {number} */ limit, /** @type {number} */ time) {
 	const post = self.postMessage.bind(self);
 	const later = self.setTimeout.bind(self);
+	const now = Date.now;
+	const end = now() + time;
 	let left = limit;
+
+	/** Called on every turn of a loop and in every function: see `guard` in checker.ts. */
+	function tick() {
+		if (now() < end) return;
+		post({ type: 'timeout' });
+		throw new Error('Time limit');
+	}
 
 	/** @param {unknown} value */
 	function format(value) {
@@ -36,7 +45,7 @@
 
 	self.addEventListener('unhandledrejection', (event) => fail(event.reason));
 	try {
-		program({ log: write, info: write, warn: write, error: write }, {});
+		program({ log: write, info: write, warn: write, error: write }, {}, tick);
 	} catch (error) {
 		fail(error);
 	}

@@ -60,7 +60,7 @@ export class Sandbox {
 				id,
 				code,
 				checks: { controls, replay, uses },
-				...programParts(MAX_OUTPUT),
+				...programParts(MAX_OUTPUT, TIME_LIMIT_MS),
 				maxOutput: MAX_OUTPUT,
 				limit: TIME_LIMIT_MS,
 				checkLimit: CHECK_LIMIT_MS

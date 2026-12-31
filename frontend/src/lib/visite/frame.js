@@ -51,9 +51,11 @@
 				program.terminate();
 				resolve({ output, ...end });
 			};
+			// The program watches the clock itself; this is for what it cannot interrupt.
 			const timer = setTimeout(() => finish({ status: 'timeout' }), limit);
 			program.onmessage = ({ data: message }) => {
 				if (message?.type === 'output') output = (output + message.text).slice(0, maxOutput);
+				if (message?.type === 'timeout') finish({ status: 'timeout' });
 				if (message?.type === 'limit') finish({ status: 'output-limit' });
 				if (message?.type === 'error') {
 					finish({ status: 'runtime-error', message: String(message.message) });

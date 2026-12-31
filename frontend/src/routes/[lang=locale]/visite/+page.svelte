@@ -18,6 +18,8 @@
 	export let data: PageData;
 
 	const SLOW_MS = 8_000;
+	/** After a forced stop, the browser still needs a moment to give the memory back. */
+	const SETTLE_MS = 3_000;
 
 	interface Report {
 		verdict: Verdict;
@@ -30,6 +32,10 @@
 	let notice = '';
 	let phase: 'idle' | 'loading' | 'slow' | 'running' | 'failed' = 'idle';
 	let reports: Partial<Record<ExerciseId, Report>> = {};
+	let crashed: Partial<Record<ExerciseId, true>> = {};
+	/** The exercise whose run is noted in the storage. */
+	let started: ExerciseId | null = null;
+	let settling: ReturnType<typeof setTimeout> | undefined;
 	let failures: Partial<Record<ExerciseId, number>> = {};
 	/** Code put aside by "restore", until the next edit. */
 	let aside: Partial<Record<ExerciseId, string>> = {};
@@ -91,6 +97,10 @@
 		const source = code;
 		notice = '';
 		sandbox ??= new Sandbox();
+		endRun();
+		// Written before anything heavy: a program that fills the memory can bring the page down.
+		started = current.id;
+		store(current.id, { code: source, running: true });
 
 		let slow: ReturnType<typeof setTimeout> | undefined;
 		try {
@@ -102,18 +112,20 @@
 				clearTimeout(slow);
 			}
 			phase = 'running';
-			// Saved first: a program that takes too much memory can bring the whole page down.
-			store(current.id, { code: source, running: true });
 			const verdict = judge(current, await sandbox.run(source, current));
 			reports = { ...reports, [current.id]: { verdict, code: source } };
 			const right = verdict.kind === 'repaired';
 			// The code may have been edited during the run.
 			const same = tour.exercises[current.id]?.code === source;
-			store(current.id, {
-				repaired: right,
-				variant: right && same ? verdict.variant : undefined,
-				running: undefined
-			});
+			// Nothing to write when the tour was started again meanwhile.
+			if (started) {
+				store(current.id, {
+					repaired: right,
+					variant: right && same ? verdict.variant : undefined
+				});
+			}
+			if (verdict.kind === 'timeout') settling = setTimeout(endRun, SETTLE_MS);
+			else endRun();
 			if (!right) failures = { ...failures, [current.id]: (failures[current.id] ?? 0) + 1 };
 			phase = 'idle';
 			await tick();
@@ -124,10 +136,17 @@
 		} catch (error) {
 			clearTimeout(slow);
 			if (!(error instanceof LoadError)) throw error;
-			if (tour.exercises[current.id]?.running) store(current.id, { running: undefined });
+			endRun();
 			phase = 'failed';
 			announcement = t.loadFailed;
 		}
+	}
+
+	/** Erases the note. Also when leaving on purpose: only a page that is killed keeps it. */
+	function endRun() {
+		clearTimeout(settling);
+		if (started) store(started, { running: undefined });
+		started = null;
 	}
 
 	/** What a screen reader hears after a run; the full report stays readable in the panel. */
@@ -175,10 +194,13 @@
 	}
 
 	async function restart() {
+		clearTimeout(settling);
+		started = null;
 		resetTour();
 		tour = emptyTour();
 		reports = {};
 		failures = {};
+		crashed = {};
 		aside = {};
 		asking = false;
 		phase = 'idle';
@@ -192,11 +214,14 @@
 		tour = saved.tour;
 		stored = saved.available;
 		interactive = true;
-		const unfinished = EXERCISES.filter(({ id }) => tour.exercises[id]?.running);
-		if (unfinished.length) notice = t.unfinished;
-		else if (Object.keys(tour.exercises).length) notice = t.resumed;
+		if (Object.keys(tour.exercises).length) notice = t.resumed;
 		const place = data.chosen ? step : tour.step;
-		for (const { id } of unfinished) store(id, { running: undefined });
+		for (const { id } of EXERCISES) {
+			if (!tour.exercises[id]?.running) continue;
+			crashed = { ...crashed, [id]: true };
+			notice = t.crashed;
+			store(id, { running: undefined, repaired: false, variant: undefined });
+		}
 		if (place !== step) {
 			goto(`${here}?n=${place}`, { replaceState: true, noScroll: true, keepFocus: true });
 		}
@@ -211,8 +236,14 @@
 		if (type === 'link' || type === 'popstate') heading.focus();
 	});
 
-	onDestroy(() => sandbox?.dispose());
+	onDestroy(() => {
+		// Also runs on the server, where nothing has started.
+		endRun();
+		sandbox?.dispose();
+	});
 </script>
+
+<svelte:window on:pagehide={endRun} />
 
 <SEOHead locale={data.locale} title={t.title} description={t.intro} path="/visite" />
 
@@ -310,6 +341,9 @@
 				<p class="failed">{t.loadFailed}</p>
 			{:else if report}
 				<RunReport {t} id={exercise.id} verdict={report.verdict} code={report.code} />
+			{:else if crashed[exercise.id]}
+				<h3 class="crashed">{t.crashed}</h3>
+				<p>{t.crashedText}</p>
 			{:else if repaired && variant !== undefined}
 				<RunReport
 					{t}
@@ -617,8 +651,14 @@
 		color: var(--text-secondary);
 	}
 
-	.failed {
+	.failed,
+	.crashed {
 		color: var(--error);
+	}
+
+	.crashed {
+		margin: 0 0 var(--space-3);
+		font-size: var(--text-lg);
 	}
 
 	.finished {

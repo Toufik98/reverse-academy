@@ -15,8 +15,8 @@ beforeAll(() => {
 	checker = createChecker(ts, LIBS);
 });
 
-function programScript(js: string, maxOutput: number): string {
-	const { before, after } = programParts(maxOutput);
+function programScript(js: string, maxOutput: number, limit = 1000): string {
+	const { before, after } = programParts(maxOutput, limit);
 	return before + js + after;
 }
 
@@ -104,6 +104,40 @@ describe('compiler', () => {
 		expect(checker.check('function (').errors.length).toBeGreaterThan(0);
 		expect(checker.check('/* open').errors.length).toBeGreaterThan(0);
 		expect(checker.check('', EXERCISES[0]).errors).toEqual([]);
+	});
+});
+
+describe('a program that never ends', () => {
+	// Browsers let a busy worker run for a while after terminate(): the program must stop by itself.
+	it.each([
+		['while', 'while (true) {}'],
+		['while, without a block', 'let i = 0; while (true) i++;'],
+		['do', 'do {} while (true);'],
+		['for', 'for (;;) {}'],
+		['for of', 'function* all() { while (true) yield 1; } for (const x of all()) {}'],
+		['errors caught inside', 'while (true) { try { JSON.parse("{"); } catch {} }'],
+		['errors caught around', 'while (true) { try { while (true) {} } catch {} }'],
+		['a loop in an arrow function', 'const spin = () => { while (true) {} }; spin();'],
+		['calls without a loop', 'const f = (n: number): number => n < 2 ? n : f(n - 1) + f(n - 2); f(60);'],
+		['calls, with types to remove', 'function f(n: number): number { const m = n as number; return m < 2 ? m : f(m - 1) + f(m - 2); } f(60);'],
+		['methods', 'const o = { f(n: number): number { return n < 2 ? n : this.f(n - 1) + this.f(n - 2) as number; } }; o.f(60);'],
+		['a list that grows during its own reading', 'const a = [1]; for (const x of a) a.push(x);']
+	])('stops by itself: %s', (_name, code) => {
+		const { js, errors } = checker.check(code);
+		expect(errors).toEqual([]);
+		const seen: string[] = [];
+		const self = { postMessage: (m: { type: string }) => seen.push(m.type), addEventListener() {}, setTimeout() {} };
+		runInNewContext(programScript(js, 100, 50), { self }, { timeout: 1500 });
+		expect(seen[0]).toBe('timeout');
+	});
+
+	it('stops the replay too, and leaves ordinary loops alone', () => {
+		expect(checker.check(EXERCISES[2].solution, EXERCISES[2]).replay).toContain('__tick()');
+		const { js } = checker.check('let n = 0; for (let i = 0; i < 5; i++) if (i % 2) n += i; else continue; console.log(n);');
+		let text = '';
+		const self = { postMessage: (m: { text?: string }) => (text += m.text ?? ''), addEventListener() {}, setTimeout() {} };
+		runInNewContext(programScript(js, 100), { self });
+		expect(text).toBe('4\n');
 	});
 });
 

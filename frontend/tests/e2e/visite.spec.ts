@@ -125,6 +125,10 @@ test('a program that never ends is stopped, and the page stays usable', async ({
 	expect(Date.now() - start).toBeGreaterThan(1_900);
 	expect(Date.now() - start).toBeLessThan(4_500);
 	await expect(v.report).toContainText('before');
+	// The page can still fall while the browser takes the memory back: the note stays a little.
+	const saved = () => page.evaluate(() => localStorage.getItem('ra:visite:v1'));
+	expect(await saved()).toContain('"running":true');
+	await expect.poll(saved, { timeout: 5_000 }).not.toContain('running');
 
 	await v.try(`while (true) console.log('0123456789');`);
 	await expect(v.heading).toHaveText(t.outputLimit);
@@ -234,7 +238,7 @@ test('two tabs do not erase the repairs of each other', async ({ page, context }
 	await expect(a.editor).toHaveValue('// second tab');
 });
 
-test('a run cut short is said on return, once, with the code kept', async ({ page }) => {
+test('a program that brought the page down is said on return, with the code kept and nothing run', async ({ page }) => {
 	const { t, ...v } = tour(page, 'fr');
 	await v.open();
 	await v.try(EXERCISES[0].code);
@@ -242,13 +246,46 @@ test('a run cut short is said on return, once, with the code kept', async ({ pag
 	await v.editor.fill(endless);
 	await v.run.click();
 	await expect(v.report).toContainText(t.running);
-	// As when the browser kills the page during a run.
-	await page.reload();
-	await expect(page.getByText(t.unfinished)).toBeVisible();
-	await expect(v.editor).toHaveValue(endless);
+	const during = await page.evaluate(() => localStorage.getItem('ra:visite:v1')!);
+	expect(during).toContain('"running":true');
+
+	// Leaving on purpose during a run is not a crash.
 	await page.reload();
 	await expect(page.getByText(t.resumed)).toBeVisible();
-	await expect(page.getByText(t.unfinished)).toBeHidden();
+	await expect(v.report).toContainText(t.empty);
+
+	// A killed page leaves the storage as it was during the run.
+	await page.evaluate((saved) => localStorage.setItem('ra:visite:v1', saved), during);
+	await page.reload();
+	await expect(page.locator('.notice')).toHaveText(t.crashed);
+	await expect(v.heading).toHaveText(t.crashed);
+	await expect(v.report).toContainText(t.crashedText);
+	await expect(v.report).toHaveAttribute('aria-busy', 'false');
+	await expect(v.editor).toHaveValue(endless);
+	await expect(page.locator('iframe')).toHaveCount(0);
+
+	await v.try(EXERCISES[0].solution);
+	await expect(v.heading).toHaveText(t.repaired);
+	await page.reload();
+	await expect(page.getByText(t.resumed)).toBeVisible();
+});
+
+test('the note about a run is written before the compiler loads, and erased if it cannot load', async ({ page }) => {
+	const { t, ...v } = tour(page);
+	let release = () => {};
+	const held = new Promise<void>((resolve) => (release = resolve));
+	await page.route(/compiler\.worker/, async (route) => {
+		await held;
+		await route.abort();
+	});
+	await v.open();
+	await v.run.click();
+	await expect(v.report).toContainText(t.loading);
+	const saved = () => page.evaluate(() => localStorage.getItem('ra:visite:v1'));
+	expect(await saved()).toContain('"running":true');
+	release();
+	await expect(v.report).toContainText(t.loadFailed);
+	expect(await saved()).not.toContain('running');
 });
 
 test('what was repaired is shown again, until a run says otherwise', async ({ page }) => {
