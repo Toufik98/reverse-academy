@@ -1,6 +1,7 @@
 import compilerUrl from './compiler.worker.ts?single-file';
 import frameScript from './frame.js?raw';
-import { MAX_OUTPUT, TIME_LIMIT_MS, type Control } from './exercises';
+import type { Checks } from './checker';
+import { CHECK_LIMIT_MS, MAX_OUTPUT, TIME_LIMIT_MS } from './exercises';
 import type { RunResult } from './judge';
 import { programParts } from './program';
 
@@ -43,7 +44,7 @@ export class Sandbox {
 		}
 	}
 
-	async run(code: string, controls: readonly Control[]): Promise<RunResult> {
+	async run(code: string, { controls, replay, uses }: Checks): Promise<RunResult> {
 		await this.load();
 		const id = ++this.lastRun;
 		return new Promise((resolve, reject) => {
@@ -58,10 +59,11 @@ export class Sandbox {
 				type: 'run',
 				id,
 				code,
-				controls,
+				checks: { controls, replay, uses },
 				...programParts(MAX_OUTPUT),
 				maxOutput: MAX_OUTPUT,
-				limit: TIME_LIMIT_MS
+				limit: TIME_LIMIT_MS,
+				checkLimit: CHECK_LIMIT_MS
 			});
 		});
 	}

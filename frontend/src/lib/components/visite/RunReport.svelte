@@ -1,11 +1,12 @@
 <script lang="ts">
-	import type { ExerciseCopy, TourCopy } from '$lib/visite/copy';
+	import { controlText, type TourCopy } from '$lib/visite/copy';
+	import type { ExerciseId } from '$lib/visite/exercises';
 	import type { Verdict } from '$lib/visite/judge';
 	import CodeView from './CodeView.svelte';
 	import Prose from './Prose.svelte';
 
 	export let t: TourCopy;
-	export let exercise: ExerciseCopy;
+	export let id: ExerciseId;
 	export let verdict: Verdict;
 	/** The code that was run, not the one being edited since. */
 	export let code: string;
@@ -55,7 +56,7 @@
 	<h3 class="bad">{t.wrongOutput}</h3>
 {:else if verdict.kind === 'control'}
 	<h3 class="bad">{t.notYet}</h3>
-	<p class="explanation"><Prose text={exercise.controls[verdict.control]} /></p>
+	<p class="explanation"><Prose text={controlText(t, id, verdict.control)} /></p>
 {:else}
 	<h3 class="good">{t.repaired}</h3>
 {/if}
@@ -70,6 +71,13 @@
 	{/if}
 {/if}
 
+{#if verdict.kind === 'control' && verdict.again}
+	<h4>{t.again}</h4>
+	<pre class="output">{verdict.again.output.trim() || t.nothing}</pre>
+	<h4>{t.wanted}</h4>
+	<pre class="output">{verdict.again.expected}</pre>
+{/if}
+
 {#if verdict.kind === 'wrong-output'}
 	<h4>{t.wanted}</h4>
 	<pre class="output">{verdict.expected}</pre>
@@ -77,7 +85,7 @@
 
 {#if verdict.kind === 'repaired'}
 	<h4>{t.why}</h4>
-	<p class="explanation"><Prose text={exercise.lessons[verdict.variant]} /></p>
+	<p class="explanation"><Prose text={t.exercises[id].lessons[verdict.variant]} /></p>
 {/if}
 
 <style>

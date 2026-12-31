@@ -33,50 +33,27 @@
 		}
 	}
 
-	/** @param {{ id: number, code: string, controls: object[], before: string, after: string, maxOutput: number, limit: number }} order */
-	async function run({ id, code, controls, before, after, maxOutput, limit }) {
-		let checker;
-		try {
-			// Waits for the compiler again when the last run had to stop it.
-			checker = await compiler;
-		} catch {
-			return send({ type: 'load-error' });
-		}
-
-		const result = { errors: [], controls: [], output: '' };
-		/** @type {Worker | undefined} */
-		let program;
-		let over = false;
-		/** @param {object} more */
-		const finish = (more) => {
-			if (over) return;
-			over = true;
-			clearTimeout(timer);
-			program?.terminate();
-			send({ type: 'result', id, result: { ...result, ...more } });
-		};
-		const timer = setTimeout(() => {
-			if (!program) {
-				checker.terminate();
-				startCompiler().catch(() => {});
-			}
-			finish({ status: 'timeout' });
-		}, limit);
-
-		checker.onmessage = ({ data }) => {
-			if (data.id !== id || over) return;
-			if (data.failed) return finish({ status: 'compiler-failure' });
-			result.errors = data.errors;
-			result.controls = data.controls;
-			if (data.errors.length) return finish({ status: 'compile-error' });
-
-			const url = scriptUrl(before, data.js, after);
-			program = new Worker(url);
+	/**
+	 * Runs one program in a worker of its own, which never outlives it.
+	 * @param {string} url
+	 * @param {{ maxOutput: number, limit: number }} bounds
+	 * @returns {Promise<{ status: string, output: string, message?: string }>}
+	 */
+	function execute(url, { maxOutput, limit }) {
+		return new Promise((resolve) => {
+			const program = new Worker(url);
 			URL.revokeObjectURL(url);
+			let output = '';
+			/** @param {{ status: string, message?: string }} end */
+			const finish = (end) => {
+				clearTimeout(timer);
+				program.onmessage = null;
+				program.terminate();
+				resolve({ output, ...end });
+			};
+			const timer = setTimeout(() => finish({ status: 'timeout' }), limit);
 			program.onmessage = ({ data: message }) => {
-				if (message?.type === 'output') {
-					result.output = (result.output + message.text).slice(0, maxOutput);
-				}
+				if (message?.type === 'output') output = (output + message.text).slice(0, maxOutput);
 				if (message?.type === 'limit') finish({ status: 'output-limit' });
 				if (message?.type === 'error') {
 					finish({ status: 'runtime-error', message: String(message.message) });
@@ -87,13 +64,59 @@
 				event.preventDefault();
 				finish({ status: 'runtime-error', message: event.message || 'Error' });
 			};
-		};
-		checker.onerror = () => {
-			checker.terminate();
-			startCompiler().catch(() => {});
-			finish({ status: 'compiler-failure' });
-		};
-		checker.postMessage({ id, code, controls });
+		});
+	}
+
+	/**
+	 * @param {Worker} checker
+	 * @param {{ id: number, code: string, checks: object, checkLimit: number }} order
+	 * @returns {Promise<any>} null when the checker had to be stopped
+	 */
+	function check(checker, { id, code, checks, checkLimit }) {
+		return new Promise((resolve) => {
+			const stop = () => {
+				checker.terminate();
+				startCompiler().catch(() => {});
+				resolve(null);
+			};
+			const timer = setTimeout(stop, checkLimit);
+			checker.onmessage = ({ data }) => {
+				if (data.id !== id) return;
+				clearTimeout(timer);
+				resolve(data.failed ? null : data);
+			};
+			checker.onerror = () => {
+				clearTimeout(timer);
+				stop();
+			};
+			checker.postMessage({ id, code, checks });
+		});
+	}
+
+	/** @param {{ id: number, code: string, checks: object, before: string, after: string, maxOutput: number, limit: number, checkLimit: number }} order */
+	async function run(order) {
+		const { id, before, after } = order;
+		let checker;
+		try {
+			// Waits for the compiler again when the last run had to stop it.
+			checker = await compiler;
+		} catch {
+			return send({ type: 'load-error' });
+		}
+		/** @param {object} result */
+		const answer = (result) => send({ type: 'result', id, result });
+
+		const checked = await check(checker, order);
+		if (!checked) return answer({ status: 'compiler-failure', errors: [], controls: [], output: '' });
+		const { errors, controls, js, replay } = checked;
+		if (errors.length) return answer({ status: 'compile-error', errors, controls, output: '' });
+
+		const first = await execute(scriptUrl(before, js, after), order);
+		const again =
+			first.status === 'done' && replay !== null
+				? await execute(scriptUrl(before, replay, after), order)
+				: null;
+		answer({ ...first, errors, controls, replay: again });
 	}
 
 	addEventListener('message', ({ source, data }) => {

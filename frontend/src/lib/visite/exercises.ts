@@ -3,8 +3,9 @@
  * "TypeScript Error Detective" path (steps 1, 3 and 13) and completed so that
  * each program prints something.
  *
- * An answer is judged on what the compiler says, on what the program prints and
- * on the controls below. The text of the answer is never compared.
+ * An answer is judged on what the compiler says, on what the program prints, on
+ * the controls below, and on what it prints again with other data. The text of
+ * the answer is never compared.
  */
 
 export type ExerciseId = 'argument' | 'property' | 'partial';
@@ -16,13 +17,26 @@ export interface Control {
 	expect: 'accepted' | 'refused';
 }
 
+/** The program run again with other people, so that an output written by hand shows. */
+export interface Replay {
+	/** Fields of the data: the value in the first program, and the one that replaces it. */
+	data: readonly { field: string; from: string | number; to: string | number }[];
+	/** What must be printed then, in the same order as `Exercise.outputs`. */
+	outputs: string[];
+	/** Lines added at the end, and what they must print. */
+	probe?: { code: string; output: string };
+}
+
 export interface Exercise {
 	id: ExerciseId;
+	/** The function of the program. Controls call it by this name. */
+	uses: string;
 	/** Broken program shown first. Code stays in English in both languages. */
 	code: string;
 	/** Outputs that prove the repair. */
 	outputs: string[];
 	controls: Control[];
+	replay: Replay;
 	/** One possible repair, shown on request after two failed runs. */
 	solution: string;
 }
@@ -88,50 +102,92 @@ console.log(\`\${updated.name}, \${updated.email}\`);`;
 export const EXERCISES: readonly Exercise[] = [
 	{
 		id: 'argument',
+		uses: 'formatWelcome',
 		code: argument,
 		outputs: ['Welcome back, Alice!', 'Welcome back, 42!'],
 		controls: [
 			{ id: 'text', code: `formatWelcome('Zoe');`, expect: 'accepted' },
 			{ id: 'number', code: `formatWelcome(42);`, expect: 'refused' }
 		],
+		replay: {
+			data: [
+				{ field: 'id', from: 42, to: 7 },
+				{ field: 'name', from: 'Alice', to: 'Zoe' }
+			],
+			outputs: ['Welcome back, Zoe!', 'Welcome back, 7!']
+		},
 		solution: argument.replace('formatWelcome(user.id)', 'formatWelcome(user.name)')
 	},
 	{
 		id: 'property',
+		uses: 'renderProfile',
 		code: property,
 		outputs: ['Alice, alice@example.com, 555-0100\nBob, bob@example.com, no phone'],
 		controls: [
 			{
 				id: 'without',
-				code: `const control: User = { name: 'Zoe', email: 'zoe@example.com' };`,
+				code: `renderProfile({ name: 'Zoe', email: 'zoe@example.com' });`,
 				expect: 'accepted'
 			},
 			{
 				id: 'with',
-				code: `const control: User = { name: 'Zoe', email: 'zoe@example.com', phone: '555-0101' };`,
+				code: `renderProfile({ name: 'Zoe', email: 'zoe@example.com', phone: '555-0101' });`,
 				expect: 'accepted'
 			},
 			{
 				id: 'wrong-type',
-				code: `const control: User = { name: 'Zoe', email: 'zoe@example.com', phone: false };`,
+				code: `renderProfile({ name: 'Zoe', email: 'zoe@example.com', phone: false });`,
 				expect: 'refused'
 			},
 			{
 				id: 'unknown-field',
-				code: `const control: User = { name: 'Zoe', email: 'zoe@example.com', fone: '555-0101' };`,
+				code: `renderProfile({ name: 'Zoe', email: 'zoe@example.com', fone: '555-0101' });`,
 				expect: 'refused'
-			}
+			},
+			{ id: 'whole', code: `renderProfile({ phone: '555-0101' });`, expect: 'refused' }
 		],
+		replay: {
+			data: [
+				{ field: 'name', from: 'Alice', to: 'Zoe' },
+				{ field: 'email', from: 'alice@example.com', to: 'zoe@example.com' },
+				{ field: 'phone', from: '555-0100', to: '555-0199' },
+				{ field: 'name', from: 'Bob', to: 'Max' },
+				{ field: 'email', from: 'bob@example.com', to: 'max@example.com' }
+			],
+			outputs: ['Zoe, zoe@example.com, 555-0199\nMax, max@example.com, no phone']
+		},
 		solution: property.replace('  email: string;\n', '  email: string;\n  phone?: string;\n')
 	},
 	{
 		id: 'partial',
+		uses: 'updateUser',
 		code: partial,
 		outputs: ['Alice, new@example.com'],
 		controls: [
-			{ id: 'other-field', code: `updateUser(alice, { name: 'Zoe' });`, expect: 'accepted' },
-			{ id: 'wrong-type', code: `updateUser(alice, { email: false });`, expect: 'refused' }
+			{
+				id: 'other-field',
+				code: `updateUser({} as Parameters<typeof updateUser>[0], { name: 'Zoe' });`,
+				expect: 'accepted'
+			},
+			{
+				id: 'wrong-type',
+				code: `updateUser({} as Parameters<typeof updateUser>[0], { email: false });`,
+				expect: 'refused'
+			},
+			{ id: 'whole', code: `updateUser({ name: 'Zoe' }, {});`, expect: 'refused' }
 		],
+		replay: {
+			data: [
+				{ field: 'name', from: 'Alice', to: 'Zoe' },
+				{ field: 'email', from: 'new@example.com', to: 'zoe@example.com' }
+			],
+			outputs: ['Zoe, zoe@example.com'],
+			probe: {
+				code: `const max = updateUser({ name: 'Max', email: 'max@example.com', bio: 'Cook' }, { name: 'Maxine', bio: 'Pilot' });
+console.log(max.name + ', ' + max.email + ', ' + max.bio);`,
+				output: 'Maxine, max@example.com, Pilot'
+			}
+		},
 		solution: partial.replace('changes: User', 'changes: Partial<User>')
 	}
 ];
@@ -147,4 +203,7 @@ export const FIRST_ERROR = {
 
 export const MAX_CODE = 5_000;
 export const MAX_OUTPUT = 10_000;
-export const TIME_LIMIT_MS = 5_000;
+/** For the program alone: the shorter it is, the less memory a runaway program can take. */
+export const TIME_LIMIT_MS = 2_000;
+/** For the type checker, which can be slow on a phone without any fault in the program. */
+export const CHECK_LIMIT_MS = 10_000;

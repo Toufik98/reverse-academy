@@ -27,7 +27,7 @@ const cases: [string, number, string][] = [
 
 describe.each(['en', 'fr'] as const)('explanations, %s', (locale) => {
 	it.each(cases)('%s', (code, number, quoted) => {
-		const [error] = checker.check(code, []).errors;
+		const [error] = checker.check(code).errors;
 		expect(error.code).toBe(number);
 		const text = COPY[locale].explain(error);
 		expect(text).not.toBe(COPY[locale].explainOther);
@@ -36,6 +36,6 @@ describe.each(['en', 'fr'] as const)('explanations, %s', (locale) => {
 });
 
 it('separates the expected type from the received one', () => {
-	const [error] = checker.check(`const a: string = 1;`, []).errors;
+	const [error] = checker.check(`const a: string = 1;`).errors;
 	expect(mismatch(error)).toEqual({ expected: 'string', received: 'number' });
 });

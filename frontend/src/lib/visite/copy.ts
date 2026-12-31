@@ -1,6 +1,6 @@
 import type { SupportedLocale } from '$types/i18n';
 import type { CodeError } from './checker';
-import type { ExerciseId } from './exercises';
+import { EXERCISES, type ExerciseId } from './exercises';
 import { explainWith, type Explanations } from './explain';
 import { frenchSpaces } from './french-spaces';
 
@@ -49,6 +49,12 @@ export interface TourCopy {
 	outputLimitText: string;
 	wrongOutput: string;
 	notYet: string;
+	/** Controls shared by the three exercises. `{name}` is the function of the exercise. */
+	checks: Record<string, string>;
+	/** Above what the program prints when it runs again with other data. */
+	again: string;
+	changed: string;
+	unfinished: string;
 	printed: string;
 	nothing: string;
 	wanted: string;
@@ -150,14 +156,23 @@ const en: TourCopy = {
 	stopped: 'The program stopped halfway',
 	stoppedText: 'The compiler let it through, but it failed while running.',
 	anyNote: '`any` silences the compiler. It does not repair the value.',
-	timeout: 'Stopped after 5 seconds',
-	timeoutText: 'The program does not end. Look for a loop without an exit.',
+	timeout: 'Stopped after 2 seconds',
+	timeoutText: 'The program had not finished. Look for a loop without an exit.',
 	compilerFailure: 'The compiler gave up',
 	compilerFailureText: 'It could not process this program. Undo your last change, then run again.',
 	outputLimit: 'Stopped: too much text',
 	outputLimitText: 'The program printed more than 10,000 characters.',
 	wrongOutput: 'It runs, but does not print what is expected',
 	notYet: 'It runs, but the repair is incomplete',
+	checks: {
+		'other-data': 'The program works for Alice, not for someone else. Its output must come from the data, not be written by hand.',
+		'no-call': 'The output is right, but it no longer goes through `{name}`. Keep the call to that function.',
+		data: 'To check a repair, the page runs the program again with another person. It no longer finds the original data. Put it back and repair the rest.',
+		renamed: 'The page checks the function `{name}` and no longer finds it. Give it back its name.'
+	},
+	again: 'Printed with other data',
+	changed: 'You repaired this program, then changed it. Run it again to check it.',
+	unfinished: 'The last run did not finish. Your code is still here: read it again before you run it.',
 	printed: 'Printed',
 	nothing: 'nothing',
 	wanted: 'Expected',
@@ -186,7 +201,7 @@ const en: TourCopy = {
 	exercises: {
 		argument: {
 			short: 'The call',
-			title: 'A number where text belongs',
+			title: 'The welcome message',
 			scenario: 'This program welcomes Alice back. It does not compile.',
 			task: 'Run it and read the error. Then repair the call on the last line, without changing the function.',
 			hint: 'Look at the `user` object. Which of its fields is text?',
@@ -215,7 +230,8 @@ const en: TourCopy = {
 				'wrong-type':
 					'`phone: false` passes too: this type accepts anything. A phone number is text.',
 				'unknown-field':
-					'`fone` passes too, despite the typo. Declare the `phone` field and nothing else.'
+					'`fone` passes too, despite the typo. Declare the `phone` field and nothing else.',
+				whole: 'Someone without a name or an email address passes too. Only `phone` may be absent.'
 			}
 		},
 		partial: {
@@ -229,9 +245,13 @@ const en: TourCopy = {
 			],
 			controls: {
 				'other-field':
-					'The email goes through, but changing only the name is still refused. The function must accept any part of the profile.',
+					'The function still refuses a change of name alone. It must accept any part of the profile.',
 				'wrong-type':
-					'`email: false` passes too: the function checks nothing. The fields that are present must keep their type.'
+					'`email: false` passes too: the function checks nothing. The fields that are present must keep their type.',
+				whole:
+					'The function now accepts an incomplete starting profile too. `User` must keep all its fields: relax `changes` only.',
+				'other-change':
+					'The email changes, but `updateUser` loses a change of name or bio. Every field received must be applied.'
 			}
 		}
 	}
@@ -268,14 +288,25 @@ const fr: TourCopy = {
 	stopped: "Le programme s'est arrêté en route",
 	stoppedText: "Le compilateur l'a laissé passer, mais il échoue pendant l'exécution.",
 	anyNote: '`any` fait taire le compilateur. Il ne répare pas la valeur.',
-	timeout: 'Arrêté après 5 secondes',
-	timeoutText: 'Le programme ne se termine pas. Cherchez une boucle sans sortie.',
+	timeout: 'Arrêté après 2 secondes',
+	timeoutText: "Le programme n'était pas terminé. Cherchez une boucle sans sortie.",
 	compilerFailure: 'Le compilateur a abandonné',
 	compilerFailureText: "Il n'a pas pu traiter ce programme. Annulez votre dernière modification, puis relancez.",
 	outputLimit: 'Arrêté : trop de texte',
 	outputLimitText: 'Le programme a affiché plus de 10 000 caractères.',
 	wrongOutput: "Il tourne, mais n'affiche pas ce qui est attendu",
 	notYet: 'Il tourne, mais la réparation est incomplète',
+	checks: {
+		'other-data':
+			"Le programme marche pour Alice, pas pour une autre personne. Le texte affiché doit venir des données, pas être écrit à la main.",
+		'no-call':
+			"Le bon texte s'affiche, mais il ne passe plus par `{name}`. Gardez l'appel à cette fonction.",
+		data: "Pour vérifier, la page relance le programme avec une autre personne. Elle ne retrouve plus les données d'origine. Remettez-les, puis réparez le reste.",
+		renamed: 'La page vérifie la fonction `{name}` et ne la trouve plus. Rendez-lui son nom.'
+	},
+	again: "Affiché avec d'autres données",
+	changed: "Vous avez réparé ce programme, puis changé le code. Relancez-le pour le vérifier.",
+	unfinished: "Le dernier essai ne s'est pas terminé. Votre code est toujours là : relisez-le avant de le relancer.",
 	printed: 'Affiché',
 	nothing: 'rien',
 	wanted: 'Attendu',
@@ -304,7 +335,7 @@ const fr: TourCopy = {
 	exercises: {
 		argument: {
 			short: "L'appel",
-			title: "Un nombre à la place d'un texte",
+			title: 'Le message de bienvenue',
 			scenario: 'Ce programme souhaite un bon retour à Alice. Il ne compile pas.',
 			task: "Lancez-le et lisez l'erreur. Réparez ensuite l'appel de la dernière ligne, sans toucher à la fonction.",
 			hint: "Regardez l'objet `user`. Lequel de ses champs est un texte ?",
@@ -334,7 +365,8 @@ const fr: TourCopy = {
 				'wrong-type':
 					"`phone: false` passe aussi : ce type accepte n'importe quoi. Un numéro de téléphone est un texte.",
 				'unknown-field':
-					'`fone` passe aussi, malgré la faute. Déclarez le champ `phone`, et rien de plus.'
+					'`fone` passe aussi, malgré la faute. Déclarez le champ `phone`, et rien de plus.',
+				whole: "Une personne sans nom ni e-mail passe aussi. Seul `phone` peut manquer."
 			}
 		},
 		partial: {
@@ -348,12 +380,22 @@ const fr: TourCopy = {
 			],
 			controls: {
 				'other-field':
-					"L'e-mail passe, mais changer seulement le nom est encore refusé. La fonction doit accepter n'importe quelle partie du profil.",
+					"La fonction refuse encore un changement de nom seul. Elle doit accepter n'importe quelle partie du profil.",
 				'wrong-type':
-					'`email: false` passe aussi : la fonction ne vérifie plus rien. Les champs présents doivent garder leur type.'
+					'`email: false` passe aussi : la fonction ne vérifie plus rien. Les champs présents doivent garder leur type.',
+				whole:
+					"La fonction accepte aussi un profil de départ incomplet. `User` doit garder tous ses champs : n'assouplissez que `changes`.",
+				'other-change':
+					"L'e-mail change, mais `updateUser` perd un changement de nom ou de bio. Chaque champ reçu doit être appliqué."
 			}
 		}
 	}
 };
 
 export const COPY: Record<SupportedLocale, TourCopy> = { en, fr: frenchSpaces(fr) };
+
+/** Why a program that runs is not accepted yet. */
+export function controlText(t: TourCopy, id: ExerciseId, control: string): string {
+	const { uses } = EXERCISES.find((exercise) => exercise.id === id)!;
+	return (t.exercises[id].controls[control] ?? t.checks[control]).replaceAll('{name}', uses);
+}

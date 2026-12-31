@@ -1,5 +1,5 @@
 import type TS from 'typescript';
-import type { Control } from './exercises';
+import type { Exercise } from './exercises';
 
 export interface CodeError {
 	/** Both start at 1, like the editor. */
@@ -21,11 +21,21 @@ export interface CheckResult {
 	controls: ControlResult[];
 	/** Empty when the program does not compile. */
 	js: string;
+	/** The same program with other data; null when that data is no longer in the code. */
+	replay: string | null;
 }
 
+/** What the checker needs to know of an exercise. */
+export type Checks = Pick<Exercise, 'controls' | 'replay' | 'uses'>;
+
 export interface Checker {
-	check(code: string, controls: readonly Control[]): CheckResult;
+	check(code: string, checks?: Checks): CheckResult;
 }
+
+/** Printed by the replay when the function of the exercise is entered. */
+export const CALLED = '\u0001';
+/** Printed by the replay between the program and the lines added to it. */
+export const PROBE = '\u0002';
 
 const MAIN = 'main.ts';
 
@@ -99,15 +109,88 @@ export function createChecker(ts: typeof TS, libs: Record<string, string>): Chec
 		};
 	}
 
+	/** `const a = 'Alice'`, `{ name: 'Alice' }`: what a literal is the value of. */
+	function owner(literal: TS.Node): TS.Node {
+		let node = literal.parent;
+		while (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node)) {
+			node = node.parent;
+		}
+		return node;
+	}
+
+	function bodyOf(node: TS.Node, name: string): TS.ConciseBody | undefined {
+		if (ts.isFunctionDeclaration(node) && node.name?.text === name) return node.body;
+		if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === name) {
+			const value = node.initializer;
+			if (value && (ts.isArrowFunction(value) || ts.isFunctionExpression(value))) return value.body;
+		}
+		return undefined;
+	}
+
+	/** Rewrites the data where it is declared, and nowhere else: a copy written by hand stays as it is. */
+	function replayOf(code: string, main: TS.SourceFile, { replay, uses }: Checks): string | null {
+		const edits: { from: number; to: number; text: string }[] = [];
+		const nodes: TS.Node[] = [];
+		const collect = (node: TS.Node) => {
+			nodes.push(node);
+			ts.forEachChild(node, collect);
+		};
+		collect(main);
+
+		for (const { field, from, to } of replay.data) {
+			const literals = nodes.filter((node) =>
+				typeof from === 'number'
+					? ts.isNumericLiteral(node) && Number(node.text) === from
+					: ts.isStringLiteralLike(node) && node.text === from
+			);
+			const fields = literals.filter((literal) => {
+				const parent = owner(literal);
+				if (!ts.isPropertyAssignment(parent)) return false;
+				const { name } = parent;
+				return (ts.isIdentifier(name) || ts.isStringLiteralLike(name)) && name.text === field;
+			});
+			const places = fields.length
+				? fields
+				: literals.filter((literal) => ts.isVariableDeclaration(owner(literal)));
+			if (!places.length) return null;
+			for (const place of places) {
+				edits.push({ from: place.getStart(main), to: place.end, text: JSON.stringify(to) });
+			}
+		}
+
+		const called = `console.log(${JSON.stringify(CALLED)})`;
+		for (const node of nodes) {
+			const body = bodyOf(node, uses);
+			if (!body) continue;
+			const start = body.getStart(main);
+			if (ts.isBlock(body)) {
+				edits.push({ from: start + 1, to: start + 1, text: ` ${called}; ` });
+			} else {
+				edits.push({ from: start, to: start, text: `(${called}, ` });
+				edits.push({ from: body.end, to: body.end, text: ')' });
+			}
+		}
+
+		let text = code;
+		for (const edit of edits.sort((a, b) => b.from - a.from)) {
+			text = text.slice(0, edit.from) + edit.text + text.slice(edit.to);
+		}
+		text += `\n;console.log(${JSON.stringify(PROBE)});\n{ ${replay.probe?.code ?? ''} }`;
+		// The program itself was already checked: only its types have to go.
+		return ts.transpileModule(text, { compilerOptions: options }).outputText;
+	}
+
 	return {
-		check(code, controls) {
+		check(code, checks) {
 			const own = compile(code);
 			const errors = own.errors.map((error) => describe(own.main, error));
-			if (errors.length) return { errors, controls: [], js: '' };
+			if (errors.length) return { errors, controls: [], js: '', replay: null };
+			const js = own.emit();
+			if (!checks) return { errors, controls: [], js, replay: null };
 
 			// Each control sits in its own block, after the learner's code.
 			let text = `${code}\n`;
-			const zones = controls.map(({ id, code: line }) => {
+			const zones = checks.controls.map(({ id, code: line }) => {
 				const from = text.length;
 				text += `{ ${line} }\n`;
 				return { id, from, to: text.length };
@@ -121,7 +204,8 @@ export function createChecker(ts: typeof TS, libs: Record<string, string>): Chec
 						.filter(({ start = -1 }) => start >= from && start < to)
 						.map((error) => error.code)
 				})),
-				js: own.emit()
+				js,
+				replay: replayOf(code, own.main, checks)
 			};
 		}
 	};

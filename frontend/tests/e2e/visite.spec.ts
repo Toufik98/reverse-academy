@@ -1,13 +1,18 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { COPY } from '../../src/lib/visite/copy';
+import { controlText, COPY } from '../../src/lib/visite/copy';
 import { EXERCISES, FIRST_ERROR, type ExerciseId } from '../../src/lib/visite/exercises';
+import { refused } from '../visite-answers';
 
 const other: Record<ExerciseId, [string, string]> = {
 	argument: ['user.id)', 'String(user.id))'],
 	property: ['email: string;', 'email: string;\n  phone?: string | undefined;'],
 	partial: ['changes: User', 'changes: { name?: string; email?: string; bio?: string }']
 };
+/** The type may be right, but the output does not come from the data. */
+const byHand = Object.fromEntries(
+	EXERCISES.map(({ id }) => [id, refused[id].find(([, verdict]) => verdict === 'control: other-data')![2]])
+) as Record<ExerciseId, string>;
 const comment: Record<ExerciseId, string> = {
 	argument: '// formatWelcome(user.name)\n',
 	property: '// phone?: string;\n',
@@ -56,6 +61,10 @@ for (const locale of ['en', 'fr'] as const) {
 			await v.try(exercise.code);
 			await expect(v.heading).toHaveText(t.refused(exercise.id === 'property' ? 2 : 1));
 			await expect(v.report).toContainText(t.meaning);
+
+			await v.try(byHand[exercise.id]);
+			await expect(v.heading).toHaveText(t.notYet);
+			await expect(v.report).toContainText(controlText(t, exercise.id, 'other-data').split('.')[0]);
 
 			await v.try(comment[exercise.id] + exercise.code);
 			await expect(v.heading).toHaveText(t.refused(exercise.id === 'property' ? 2 : 1));
@@ -113,8 +122,8 @@ test('a program that never ends is stopped, and the page stays usable', async ({
 	// The page answers while the program spins.
 	await v.editor.press('End');
 	await expect(v.heading).toHaveText(t.timeout, { timeout: 10_000 });
-	expect(Date.now() - start).toBeGreaterThan(4_500);
-	expect(Date.now() - start).toBeLessThan(8_000);
+	expect(Date.now() - start).toBeGreaterThan(1_900);
+	expect(Date.now() - start).toBeLessThan(4_500);
 	await expect(v.report).toContainText('before');
 
 	await v.try(`while (true) console.log('0123456789');`);
@@ -206,6 +215,59 @@ test('the tour comes back after a reload, and starts again on request', async ({
 	await expect(v.editor).toHaveValue(EXERCISES[0].code);
 	expect(await page.evaluate(() => localStorage.getItem('ra:visite:v1'))).toBeNull();
 	expect(await page.evaluate(() => localStorage.getItem('other'))).toBe('kept');
+});
+
+test('two tabs do not erase the repairs of each other', async ({ page, context }) => {
+	const second = await context.newPage();
+	const [a, b] = [tour(page), tour(second)];
+	await a.open(1);
+	await b.open(2);
+	await expect(b.run).toBeEnabled();
+	await a.try(EXERCISES[0].solution);
+	await expect(a.heading).toHaveText(a.t.repaired);
+	await b.editor.fill('// second tab');
+
+	await a.open(1);
+	await expect(a.editor).toHaveValue(EXERCISES[0].solution);
+	await expect(page.getByRole('navigation', { name: a.t.steps })).toContainText(a.t.repaired);
+	await a.open(2);
+	await expect(a.editor).toHaveValue('// second tab');
+});
+
+test('a run cut short is said on return, once, with the code kept', async ({ page }) => {
+	const { t, ...v } = tour(page, 'fr');
+	await v.open();
+	await v.try(EXERCISES[0].code);
+	const endless = `// never ends\nwhile (true) {}`;
+	await v.editor.fill(endless);
+	await v.run.click();
+	await expect(v.report).toContainText(t.running);
+	// As when the browser kills the page during a run.
+	await page.reload();
+	await expect(page.getByText(t.unfinished)).toBeVisible();
+	await expect(v.editor).toHaveValue(endless);
+	await page.reload();
+	await expect(page.getByText(t.resumed)).toBeVisible();
+	await expect(page.getByText(t.unfinished)).toBeHidden();
+});
+
+test('what was repaired is shown again, until a run says otherwise', async ({ page }) => {
+	const { t, ...v } = tour(page);
+	const mark = page.getByRole('navigation', { name: t.steps }).getByText(t.repaired);
+	await v.open();
+	await v.try(EXERCISES[0].code.replace(...other.argument));
+	await v.open();
+	await expect(v.heading).toHaveText(t.repaired);
+	await expect(v.report).toContainText('Welcome back, 42!');
+	await expect(v.report).toContainText('greets “42”');
+	await expect(mark).toBeVisible();
+
+	await v.editor.fill(EXERCISES[0].code);
+	await v.open();
+	await expect(v.report).toContainText(t.changed);
+	await v.run.click();
+	await expect(v.heading).toHaveText(t.refused(1), { timeout: 30_000 });
+	await expect(mark).toBeHidden();
 });
 
 test('the broken program can be restored, and the change undone', async ({ page }) => {
@@ -313,13 +375,10 @@ test.describe('without JavaScript', () => {
 for (const width of [360, 390, 1440]) {
 	for (const colorScheme of ['dark', 'light'] as const) {
 		test(`${width} px, ${colorScheme}: readable, and nothing overflows`, async ({ page }) => {
+			test.slow();
 			await page.setViewportSize({ width, height: 800 });
 			await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
 			const { t, ...v } = tour(page, 'fr');
-			await v.open(3);
-			await expect(v.run).toBeEnabled();
-			await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
-
 			const check = async () => {
 				const size = await page.evaluate(() => {
 					const editor = document.querySelector('textarea')!;
@@ -334,18 +393,29 @@ for (const width of [360, 390, 1440]) {
 				expect(size.hidden).toBeLessThanOrEqual(1);
 				expect(size.copy).toBeLessThanOrEqual(1);
 				const { violations } = await new AxeBuilder({ page })
-					.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+					.options({
+						runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'],
+						rules: { 'label-content-name-mismatch': { enabled: true } }
+					})
 					.exclude('iframe')
 					.analyze();
 				expect(violations.map((x) => `${x.id}: ${x.nodes.map((n) => n.target).join(' ')}`)).toEqual([]);
 			};
 
-			await check();
-			await v.try(EXERCISES[2].code);
-			await check();
-			await v.try(EXERCISES[2].solution);
-			await expect(v.heading).toHaveText(t.repaired);
-			await check();
+			for (const [i, { id, code, solution }] of EXERCISES.entries()) {
+				await v.open(i + 1);
+				await expect(v.run).toBeEnabled();
+				await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
+				await check();
+				await v.try(code);
+				await check();
+				await v.try(byHand[id]);
+				await expect(v.heading).toHaveText(t.notYet);
+				await check();
+				await v.try(solution);
+				await expect(v.heading).toHaveText(t.repaired);
+				await check();
+			}
 		});
 	}
 }

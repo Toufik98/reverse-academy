@@ -8,11 +8,11 @@
 	import Prose from '$components/visite/Prose.svelte';
 	import RunReport from '$components/visite/RunReport.svelte';
 	import { SOURCE_URL } from '$lib/links';
-	import { COPY } from '$lib/visite/copy';
+	import { controlText, COPY } from '$lib/visite/copy';
 	import { EXERCISES, MAX_CODE, type ExerciseId } from '$lib/visite/exercises';
 	import { judge, type Verdict } from '$lib/visite/judge';
 	import { LoadError, Sandbox } from '$lib/visite/sandbox';
-	import { emptyTour, loadTour, resetTour, saveTour } from '$lib/visite/storage';
+	import { emptyTour, loadTour, resetTour, saveChange, type SavedExercise } from '$lib/visite/storage';
 	import type { PageData } from './$types';
 
 	export let data: PageData;
@@ -48,6 +48,7 @@
 	$: text = t.exercises[exercise.id];
 	$: code = tour.exercises[exercise.id]?.code ?? exercise.code;
 	$: report = reports[exercise.id];
+	$: variant = tour.exercises[exercise.id]?.variant;
 	$: repaired = tour.exercises[exercise.id]?.repaired ?? false;
 	$: finished = EXERCISES.every(({ id }) => tour.exercises[id]?.repaired);
 	$: marks =
@@ -57,37 +58,31 @@
 	$: busy = phase === 'loading' || phase === 'slow' || phase === 'running';
 	$: here = `${base}/${data.locale}/visite`;
 
-	function store(id: ExerciseId, change: { code?: string; repaired?: boolean }) {
-		const saved = tour.exercises[id];
-		tour = {
-			step,
-			exercises: {
-				...tour.exercises,
-				[id]: {
-					code: change.code ?? saved?.code ?? EXERCISES.find((e) => e.id === id)!.code,
-					repaired: change.repaired ?? saved?.repaired ?? false
-				}
-			}
-		};
-		stored = saveTour(tour);
+	function store(id?: ExerciseId, change?: Partial<SavedExercise>) {
+		({ tour, available: stored } = saveChange(tour, { step, id, exercise: change }));
+	}
+
+	/** The last run judged another text: its lesson no longer goes with this one. */
+	function write(id: ExerciseId, value: string) {
+		store(id, { code: value, variant: undefined });
 	}
 
 	function edit(event: Event) {
 		delete aside[exercise.id];
 		aside = aside;
-		store(exercise.id, { code: (event.target as HTMLTextAreaElement).value });
+		write(exercise.id, (event.target as HTMLTextAreaElement).value);
 	}
 
 	function restore() {
 		aside = { ...aside, [exercise.id]: code };
-		store(exercise.id, { code: exercise.code });
+		write(exercise.id, exercise.code);
 	}
 
 	function undoRestore() {
 		const previous = aside[exercise.id];
 		delete aside[exercise.id];
 		aside = aside;
-		if (previous !== undefined) store(exercise.id, { code: previous });
+		if (previous !== undefined) write(exercise.id, previous);
 	}
 
 	async function run() {
@@ -107,10 +102,19 @@
 				clearTimeout(slow);
 			}
 			phase = 'running';
-			const verdict = judge(current, await sandbox.run(source, current.controls));
+			// Saved first: a program that takes too much memory can bring the whole page down.
+			store(current.id, { code: source, running: true });
+			const verdict = judge(current, await sandbox.run(source, current));
 			reports = { ...reports, [current.id]: { verdict, code: source } };
-			if (verdict.kind === 'repaired') store(current.id, { repaired: true });
-			else failures = { ...failures, [current.id]: (failures[current.id] ?? 0) + 1 };
+			const right = verdict.kind === 'repaired';
+			// The code may have been edited during the run.
+			const same = tour.exercises[current.id]?.code === source;
+			store(current.id, {
+				repaired: right,
+				variant: right && same ? verdict.variant : undefined,
+				running: undefined
+			});
+			if (!right) failures = { ...failures, [current.id]: (failures[current.id] ?? 0) + 1 };
 			phase = 'idle';
 			await tick();
 			if (current === exercise) {
@@ -120,6 +124,7 @@
 		} catch (error) {
 			clearTimeout(slow);
 			if (!(error instanceof LoadError)) throw error;
+			if (tour.exercises[current.id]?.running) store(current.id, { running: undefined });
 			phase = 'failed';
 			announcement = t.loadFailed;
 		}
@@ -134,7 +139,7 @@
 				return `${t.refused(verdict.errors.length)}. ${t.line(first.line)}. ${plain(t.explain(first))}`;
 			}
 			case 'control':
-				return `${t.notYet}. ${plain(text.controls[verdict.control])}`;
+				return `${t.notYet}. ${plain(controlText(t, exercise.id, verdict.control))}`;
 			case 'runtime-error':
 				return `${t.stopped}. ${verdict.message}`;
 			case 'timeout':
@@ -187,9 +192,13 @@
 		tour = saved.tour;
 		stored = saved.available;
 		interactive = true;
-		if (Object.keys(tour.exercises).length) notice = t.resumed;
-		if (!data.chosen && tour.step !== step) {
-			goto(`${here}?n=${tour.step}`, { replaceState: true, noScroll: true, keepFocus: true });
+		const unfinished = EXERCISES.filter(({ id }) => tour.exercises[id]?.running);
+		if (unfinished.length) notice = t.unfinished;
+		else if (Object.keys(tour.exercises).length) notice = t.resumed;
+		const place = data.chosen ? step : tour.step;
+		for (const { id } of unfinished) store(id, { running: undefined });
+		if (place !== step) {
+			goto(`${here}?n=${place}`, { replaceState: true, noScroll: true, keepFocus: true });
 		}
 	});
 
@@ -198,10 +207,7 @@
 		if (type === 'enter') return;
 		if (phase === 'failed') phase = 'idle';
 		// Only a tour already started remembers its place: a visit alone writes nothing.
-		if (Object.keys(tour.exercises).length) {
-			tour = { ...tour, step };
-			stored = saveTour(tour);
-		}
+		if (Object.keys(tour.exercises).length) store();
 		if (type === 'link' || type === 'popstate') heading.focus();
 	});
 
@@ -303,10 +309,16 @@
 			{:else if phase === 'failed'}
 				<p class="failed">{t.loadFailed}</p>
 			{:else if report}
-				<RunReport {t} exercise={text} verdict={report.verdict} code={report.code} />
+				<RunReport {t} id={exercise.id} verdict={report.verdict} code={report.code} />
+			{:else if repaired && variant !== undefined}
+				<RunReport
+					{t}
+					id={exercise.id}
+					verdict={{ kind: 'repaired', output: exercise.outputs[variant], variant }}
+					{code}
+				/>
 			{:else if repaired}
-				<p class="kept">{t.why}</p>
-				<p><Prose text={text.lessons[0]} /></p>
+				<p class="empty">{t.changed}</p>
 			{:else}
 				<p class="empty">{t.empty}</p>
 			{/if}
@@ -598,11 +610,6 @@
 	.report p {
 		max-width: 60ch;
 		margin: 0;
-	}
-
-	.report .kept {
-		margin-bottom: var(--space-2);
-		font-weight: 600;
 	}
 
 	.empty,
