@@ -139,7 +139,8 @@ jobs:
 
   build-frontend:
     name: Build, Test & Push Frontend Image
-    runs-on: ubuntu-latest
+    # Playwright 1.58 does not support ubuntu-latest (26.04) yet.
+    runs-on: ubuntu-24.04
     needs: [frontend-lint, frontend-unit, content-validation]
     steps:
       - uses: actions/checkout@v4
