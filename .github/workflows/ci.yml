@@ -176,10 +176,13 @@ jobs:
 
       # No API next to it: the public pages must work alone.
       - name: Start the image
+        env:
+          # Names in lower case, unlike IMAGE_PREFIX: Docker refuses capitals.
+          TAGS: ${{ steps.meta.outputs.tags }}
         run: |
           docker run -d --name site -p 3000:3000 \
             -e PORT=3000 -e ORIGIN=http://localhost:3000 -e BACKEND_URL=http://127.0.0.1:9 \
-            "${{ env.IMAGE_PREFIX }}-frontend:${{ github.sha }}"
+            "${TAGS%%$'\n'*}"
           curl -fsS --retry 20 --retry-delay 1 --retry-all-errors -o /dev/null \
             http://localhost:3000/projects/reverse-academy/en
 
