@@ -1,64 +1,67 @@
-# --------------------------------------------------
-# docker-compose.prod.yml
-# Production compose file — pulls pre-built images
-# from GitHub Container Registry instead of building.
-# Joins prodataviz_default network so the existing
-# nginx (prodataviz-nginx) can reverse-proxy to these.
-# --------------------------------------------------
+# Production (Contabo). Déployé par .github/workflows/ci.yml à chaque merge sur main.
+# Le proxy et les routes sont gérés par le dépôt nginx-infra.
+# Secrets : /opt/apps/reverse-academy/.env sur le serveur.
 services:
   api:
-    image: ghcr.io/toufik98/reverse-academy-api:${TAG:-latest}
+    image: ghcr.io/toufik98/reverse-academy-api:${TAG:?}
     container_name: ra-api
     restart: unless-stopped
     environment:
+      - ENVIRONMENT=production
       - PORT=8080
-      - TURSO_URL=${TURSO_URL}
-      - TURSO_AUTH_TOKEN=${TURSO_AUTH_TOKEN}
-      - JWT_SECRET=${JWT_SECRET}
-      - PISTON_URL=http://host.docker.internal:2000
-      - FRONTEND_URL=${FRONTEND_URL:-https://tferhat.com}
+      # Fichier local par défaut ; TURSO_URL=libsql://... pour une base Turso.
+      - TURSO_URL=${TURSO_URL:-file:/data/reverse-academy.db}
+      - TURSO_AUTH_TOKEN=${TURSO_AUTH_TOKEN:-}
+      - JWT_SECRET=${JWT_SECRET:?}
+      # Obligatoire : sans lui, l'API accepte un jeton admin par défaut visible dans le code.
+      - ADMIN_TOKEN=${ADMIN_TOKEN:?}
+      - PISTON_URL=${PISTON_URL:-http://piston:2000}
+      - FRONTEND_URL=https://tferhat.com
       - GITHUB_CLIENT_ID=${GITHUB_CLIENT_ID:-}
       - GITHUB_CLIENT_SECRET=${GITHUB_CLIENT_SECRET:-}
       - RESEND_API_KEY=${RESEND_API_KEY:-}
       - EMAIL_FROM=${EMAIL_FROM:-noreply@reverse.academy}
       - RUST_LOG=reverse_academy_api=info,tower_http=info
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    networks:
-      - prodataviz
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    cpus: 1
+    mem_limit: 512m
+    volumes:
+      - data:/data
+    networks: [default, edge]
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8080/api/v1/health"]
-      interval: 30s
+      interval: 10s
       timeout: 5s
-      retries: 3
+      start_period: 15s
+      retries: 6
 
   frontend:
-    image: ghcr.io/toufik98/reverse-academy-frontend:${TAG:-latest}
+    image: ghcr.io/toufik98/reverse-academy-frontend:${TAG:?}
     container_name: ra-frontend
     restart: unless-stopped
     environment:
       - PORT=3000
-      - ORIGIN=${FRONTEND_URL:-https://tferhat.com}
+      - ORIGIN=https://tferhat.com
       - BACKEND_URL=http://ra-api:8080
-      - TURSO_URL=${TURSO_URL}
-      - TURSO_AUTH_TOKEN=${TURSO_AUTH_TOKEN}
       - GITHUB_CLIENT_ID=${GITHUB_CLIENT_ID:-}
       - GITHUB_CLIENT_SECRET=${GITHUB_CLIENT_SECRET:-}
-      - JWT_SECRET=${JWT_SECRET}
       - RESEND_API_KEY=${RESEND_API_KEY:-}
       - EMAIL_FROM=${EMAIL_FROM:-noreply@reverse.academy}
+    mem_limit: 512m
     depends_on:
       api:
         condition: service_healthy
-    networks:
-      - prodataviz
+    networks: [default, edge]
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:3000/projects/reverse-academy/"]
-      interval: 30s
+      test: ["CMD", "curl", "-fL", "-o", "/dev/null", "http://localhost:3000/projects/reverse-academy/en"]
+      interval: 10s
       timeout: 5s
-      retries: 3
+      retries: 6
+
+volumes:
+  data:
 
 networks:
-  prodataviz:
+  edge:
     external: true
-    name: prodataviz_default
