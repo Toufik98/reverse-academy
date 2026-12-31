@@ -220,7 +220,7 @@ const en: TourCopy = {
 		},
 		partial: {
 			short: 'The update',
-			title: 'Change one field without sending them all',
+			title: 'Change one field, send one field',
 			scenario: 'Alice changes her email address. Yet `updateUser` asks for her whole profile.',
 			task: 'Run the program, then repair the function, not the call. It must accept any part of the profile.',
 			hint: 'TypeScript has a built-in type that makes every field of another type optional: `Partial<…>`.',

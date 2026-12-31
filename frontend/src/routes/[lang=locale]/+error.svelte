@@ -5,34 +5,33 @@
 	import SEOHead from '$components/shared/SEOHead.svelte';
 
 	$: status = $page.status;
-	$: message = $page.error?.message || '';
 
 	const labels = {
 		en: {
 			'404': {
-				title: 'Page Not Found',
+				title: 'Page not found',
 				description: 'The page you are looking for does not exist or has been moved.',
-				action: 'Back to Home'
+				action: 'Back to the home page'
 			},
 			'500': {
-				title: 'Something Went Wrong',
+				title: 'Something went wrong',
 				description: 'An unexpected error occurred. Please try again later.',
-				action: 'Back to Home'
+				action: 'Back to the home page'
 			},
 			default: {
 				title: 'Error',
 				description: 'Something unexpected happened.',
-				action: 'Back to Home'
+				action: 'Back to the home page'
 			}
 		},
 		fr: {
 			'404': {
-				title: 'Page Introuvable',
+				title: 'Page introuvable',
 				description: 'La page que vous recherchez n\'existe pas ou a été déplacée.',
 				action: 'Retour à l\'accueil'
 			},
 			'500': {
-				title: 'Une Erreur est Survenue',
+				title: 'Une erreur est survenue',
 				description: 'Une erreur inattendue s\'est produite. Veuillez réessayer plus tard.',
 				action: 'Retour à l\'accueil'
 			},
@@ -48,15 +47,12 @@
 	$: errorLabels = loc[String(status) as keyof typeof loc] || loc.default;
 </script>
 
-<SEOHead locale={$locale} title="{errorLabels.title} — Reverse Academy" path="" noindex />
+<SEOHead locale={$locale} title={errorLabels.title} noindex />
 
 <div class="error-page">
-	<span class="error-code">{status}</span>
+	<span class="error-code" aria-hidden="true">{status}</span>
 	<h1 class="error-title">{errorLabels.title}</h1>
 	<p class="error-description">{errorLabels.description}</p>
-	{#if message}
-		<p class="error-detail">{message}</p>
-	{/if}
 	<a href="{base}/{$locale}" class="error-cta">
 		{errorLabels.action}
 	</a>
@@ -80,7 +76,6 @@
 		font-weight: 800;
 		color: var(--accent);
 		line-height: 1;
-		opacity: 0.3;
 	}
 
 	.error-title {
@@ -95,14 +90,6 @@
 		font-family: var(--font-body);
 		font-size: var(--text-base);
 		color: var(--text-secondary);
-		max-width: 480px;
-		margin: 0;
-	}
-
-	.error-detail {
-		font-family: var(--font-mono);
-		font-size: var(--text-sm);
-		color: var(--text-tertiary);
 		max-width: 480px;
 		margin: 0;
 	}
