@@ -12,6 +12,7 @@ use utoipa_swagger_ui::SwaggerUi;
 mod config;
 mod error;
 mod middleware;
+mod migrations;
 mod models;
 mod routes;
 mod services;
@@ -197,7 +198,9 @@ async fn main() {
     };
 
     // Run migrations
-    run_migrations(&db).await;
+    migrations::run(&db)
+        .await
+        .expect("Database migration failed");
 
     let state = AppState {
         config: config.clone(),
@@ -340,30 +343,4 @@ async fn main() {
         .expect("Failed to bind");
 
     axum::serve(listener, app).await.expect("Server error");
-}
-
-/// Run SQL migration files in order.
-async fn run_migrations(db: &libsql::Database) {
-    let conn = db.connect().expect("DB connection for migrations");
-
-    let migration_files = [
-        include_str!("../migrations/001_create_users.sql"),
-        include_str!("../migrations/002_create_sessions.sql"),
-        include_str!("../migrations/003_create_paths.sql"),
-        include_str!("../migrations/004_create_progress.sql"),
-        include_str!("../migrations/005_create_achievements.sql"),
-        include_str!("../migrations/006_create_preferences.sql"),
-        include_str!("../migrations/007_create_email_tokens.sql"),
-        include_str!("../migrations/008_create_oauth_accounts.sql"),
-        include_str!("../migrations/009_create_analytics.sql"),
-        include_str!("../migrations/010_expand_constraints.sql"),
-    ];
-
-    for (i, sql) in migration_files.iter().enumerate() {
-        if let Err(e) = conn.execute_batch(sql).await {
-            tracing::warn!("Migration {} may have already been applied: {}", i + 1, e);
-        } else {
-            tracing::info!("Applied migration {}", i + 1);
-        }
-    }
 }
