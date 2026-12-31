@@ -3,6 +3,11 @@ import { expect, test } from '@playwright/test';
 import { COPY } from '../../src/lib/visite/copy';
 import { FIRST_ERROR } from '../../src/lib/visite/exercises';
 
+const AXE = {
+	runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'],
+	rules: { 'label-content-name-mismatch': { enabled: true } }
+};
+
 const pages = ['', '/visite', '/auth/register'];
 
 test('the home page leads to the tour, and shows a real error', async ({ page }) => {
@@ -84,6 +89,63 @@ test('the root follows the language of the browser', async ({ request }) => {
 	}
 });
 
+test('an address without a language leads to the page in the language of the visitor', async ({ playwright, baseURL }) => {
+	const root = new URL(baseURL!).pathname;
+	const ask = async (path: string, headers: Record<string, string>) => {
+		const visitor = await playwright.request.newContext({ baseURL, extraHTTPHeaders: headers });
+		const first = await visitor.get(path, { maxRedirects: 0 });
+		const last = await visitor.get(path);
+		await visitor.dispose();
+		return [path, first.status(), first.headers().location, last.status(), new URL(last.url()).pathname];
+	};
+	const targets: Record<string, string> = {
+		visite: 'visite',
+		'visite?n=2': 'visite',
+		explore: 'visite',
+		'explore/abc': 'visite',
+		learn: 'visite',
+		'learn/x/y': 'visite',
+		'auth/register': 'auth/register',
+		'auth/login': 'auth/register',
+		auth: 'auth/register',
+		profile: 'auth/register',
+		'profile/settings': 'auth/register'
+	};
+	for (const [accept, locale] of [['fr-FR,fr;q=0.9', 'fr'], ['en-GB,en;q=0.9,fr;q=0.5', 'en'], ['de-DE', 'en']]) {
+		for (const [path, target] of Object.entries(targets)) {
+			expect(await ask(path, { 'Accept-Language': accept })).toEqual([
+				path,
+				307,
+				`${root}${locale}/${path}`,
+				200,
+				`${root}${locale}/${target}`
+			]);
+		}
+	}
+	// The language already chosen on the site comes first.
+	const chosen = await ask('visite', { 'Accept-Language': 'en', Cookie: 'ra-locale=fr' });
+	expect(chosen[2]).toBe(`${root}fr/visite`);
+});
+
+test('an unknown address without a language is explained in both, with a way home', async ({ page, baseURL }) => {
+	const response = await page.goto('nowhere/at-all');
+	expect(response?.status()).toBe(404);
+	await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+	await expect(page.locator('[lang=fr]').getByRole('heading', { name: 'Page introuvable' })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Go to the home page' })).toHaveAttribute('href', /\/en$/);
+	await page.getByRole('link', { name: "Aller à l'accueil" }).click();
+	await expect(page).toHaveURL(`${baseURL}fr`);
+});
+
+test('the name of the logo says what is seen', async ({ page }) => {
+	for (const [width, seen] of [[360, 'RA'], [1440, 'RA Reverse Academy']] as const) {
+		await page.setViewportSize({ width, height: 800 });
+		await page.goto('fr');
+		const logo = page.getByRole('navigation').getByRole('link').first();
+		await expect(logo).toHaveAccessibleName(new RegExp(`^${seen}.*accueil$`));
+	}
+});
+
 test('an unknown address says so, in the right language', async ({ page }) => {
 	const response = await page.goto('fr/nulle/part');
 	expect(response?.status()).toBe(404);
@@ -108,7 +170,7 @@ for (const width of [360, 1440]) {
 		test(`${width} px, ${colorScheme}: home and account pages are readable`, async ({ page }) => {
 			await page.setViewportSize({ width, height: 800 });
 			await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
-			for (const path of ['fr', 'en', 'fr/auth/register', 'en/nowhere']) {
+			for (const path of ['fr', 'en', 'fr/auth/register', 'en/nowhere', 'nowhere']) {
 				await page.goto(path);
 				await page.waitForLoadState('networkidle');
 				expect(
@@ -117,7 +179,7 @@ for (const width of [360, 1440]) {
 					)
 				).toBe(0);
 				const { violations } = await new AxeBuilder({ page })
-					.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+					.options(AXE)
 					.analyze();
 				expect([path, ...violations.map((x) => `${x.id}: ${x.nodes.map((n) => n.target).join(' ')}`)]).toEqual([path]);
 			}

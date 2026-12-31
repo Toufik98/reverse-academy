@@ -9,7 +9,7 @@
 	const copy = {
 		en: {
 			nav: 'Main navigation',
-			home: 'Reverse Academy, home',
+			home: 'home',
 			tour: 'Guided tour',
 			language: 'Lire en français',
 			theme: 'Colours: ',
@@ -19,7 +19,7 @@
 		},
 		fr: {
 			nav: 'Navigation principale',
-			home: 'Reverse Academy, accueil',
+			home: 'accueil',
 			tour: 'Visite guidée',
 			language: 'Read in English',
 			theme: 'Couleurs : ',
@@ -38,9 +38,9 @@
 
 <nav class="navbar" aria-label={t.nav}>
 	<div class="navbar-inner">
-		<a href="{base}/{$locale}" class="logo" aria-label={t.home}>
+		<a href="{base}/{$locale}" class="logo">
 			<span class="logo-mark">RA</span>
-			<span class="logo-text">Reverse Academy</span>
+			<span class="logo-text">Reverse Academy</span><span class="visually-hidden">, {t.home}</span>
 		</a>
 
 		<div class="nav-actions">
@@ -108,6 +108,15 @@
 		color: var(--text-secondary);
 	}
 
+	.visually-hidden {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+
 	.nav-actions {
 		display: flex;
 		align-items: center;
@@ -144,7 +153,12 @@
 		}
 
 		.logo-text {
-			display: none;
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
 		}
 	}
 </style>
