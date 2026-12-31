@@ -1,86 +1,57 @@
 <script lang="ts">
+	import { SOURCE_URL } from '$lib/links';
 	import { locale } from '$stores/locale';
-	import { Github } from 'lucide-svelte';
-	import { getAlternateLocale, localizedPath } from '$lib/i18n';
-
-	$: altLocale = getAlternateLocale($locale);
 </script>
 
 <footer class="footer">
 	<div class="footer-inner">
-		<div class="footer-left">
-			<span class="footer-brand">Reverse Academy</span>
-			<span class="footer-sep">·</span>
-			<span class="footer-tagline">
-				{$locale === 'fr' ? 'Apprendre en cassant les choses.' : 'Learn by breaking things.'}
-			</span>
-		</div>
-
-		<div class="footer-right">
-			<a href={localizedPath('/', altLocale)} class="footer-link">
-				{altLocale === 'fr' ? 'Français' : 'English'}
-			</a>
-			<a href="https://github.com" target="_blank" rel="noopener noreferrer" class="footer-link" aria-label="GitHub">
-				<Github size={16} strokeWidth={1.5} />
-			</a>
-		</div>
+		<p>
+			<b>Reverse Academy</b>
+			{$locale === 'fr' ? 'Prototype pour apprendre en réparant.' : 'A prototype for learning by repairing.'}
+		</p>
+		<a href={SOURCE_URL}>{$locale === 'fr' ? 'Code source' : 'Source code'}</a>
 	</div>
 </footer>
 
 <style>
 	.footer {
-		border-top: 1px solid var(--surface-subtle);
-		padding: var(--space-6);
 		margin-top: var(--space-16);
+		border-top: 1px solid var(--surface-subtle);
 	}
 
 	.footer-inner {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0 var(--space-6);
 		max-width: var(--max-width-content);
 		margin: 0 auto;
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		flex-wrap: wrap;
-		gap: var(--space-4);
-	}
-
-	.footer-left {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
+		padding: var(--space-4) var(--space-6);
+		color: var(--text-secondary);
 		font-size: var(--text-sm);
 	}
 
-	.footer-brand {
-		font-family: var(--font-display);
-		font-weight: 600;
-		color: var(--text-secondary);
+	p {
+		margin: 0;
 	}
 
-	.footer-sep {
-		color: var(--text-tertiary);
-	}
-
-	.footer-tagline {
-		color: var(--text-tertiary);
-	}
-
-	.footer-right {
-		display: flex;
+	a {
+		display: inline-flex;
 		align-items: center;
-		gap: var(--space-4);
+		min-height: 44px;
+		color: inherit;
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
 	}
 
-	.footer-link {
-		display: flex;
-		align-items: center;
-		color: var(--text-secondary);
-		text-decoration: none;
-		font-size: var(--text-sm);
-		transition: color 120ms ease-out;
-	}
-
-	.footer-link:hover {
+	a:hover {
 		color: var(--text-primary);
+	}
+
+	@media (max-width: 599px) {
+		.footer-inner {
+			padding-inline: var(--space-4);
+		}
 	}
 </style>

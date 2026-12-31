@@ -31,12 +31,11 @@ export function detectLocale(acceptLanguage?: string | null, cookie?: string | n
 }
 
 /**
- * Build a localized URL path.
+ * The same page in another language: base path, query and all.
  */
-export function localizedPath(path: string, locale: SupportedLocale): string {
-	// Strip existing locale prefix if present
-	const stripped = path.replace(/^\/(en|fr)/, '');
-	return `/${locale}${stripped || '/'}`;
+export function switchLocale(url: Pick<URL, 'pathname' | 'search'>, base: string, to: SupportedLocale): string {
+	const page = url.pathname.slice(base.length).replace(/^\/(en|fr)(?=\/|$)/, '');
+	return `${base}/${to}${page}${url.search}`;
 }
 
 /**

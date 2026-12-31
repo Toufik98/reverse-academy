@@ -1,0 +1,351 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+import { COPY } from '../../src/lib/visite/copy';
+import { EXERCISES, FIRST_ERROR, type ExerciseId } from '../../src/lib/visite/exercises';
+
+const other: Record<ExerciseId, [string, string]> = {
+	argument: ['user.id)', 'String(user.id))'],
+	property: ['email: string;', 'email: string;\n  phone?: string | undefined;'],
+	partial: ['changes: User', 'changes: { name?: string; email?: string; bio?: string }']
+};
+const comment: Record<ExerciseId, string> = {
+	argument: '// formatWelcome(user.name)\n',
+	property: '// phone?: string;\n',
+	partial: '// changes: Partial<User>\n'
+};
+
+function tour(page: Page, locale: 'en' | 'fr' = 'en') {
+	const t = COPY[locale];
+	const report = page.getByRole('region', { name: t.result });
+	return {
+		t,
+		report,
+		editor: page.getByRole('textbox', { name: t.editor }),
+		run: page.getByRole('button', { name: t.run, exact: true }),
+		heading: report.getByRole('heading').nth(1),
+		open: (n?: number) => page.goto(`${locale}/visite${n ? `?n=${n}` : ''}`),
+		async try(code: string) {
+			await this.editor.fill(code);
+			await this.run.click();
+			await expect(report).toHaveAttribute('aria-busy', 'false', { timeout: 30_000 });
+		}
+	};
+}
+
+// A script that fails to load leaves the page unusable: say it rather than time out in silence.
+const incidents: string[] = [];
+test.beforeEach(({ page }) => {
+	incidents.length = 0;
+	page.on('pageerror', (error) => incidents.push(`error: ${error.message}`));
+	page.on('requestfailed', (request) =>
+		incidents.push(`${request.failure()?.errorText}: ${request.url()}`)
+	);
+});
+test.afterEach(({}, info) => {
+	if (info.status !== info.expectedStatus) console.log(info.title, incidents);
+});
+
+for (const locale of ['en', 'fr'] as const) {
+	for (const [i, exercise] of EXERCISES.entries()) {
+		test(`${locale}: ${exercise.id} is judged on what it does`, async ({ page }) => {
+			const { t, ...v } = tour(page, locale);
+			await v.open(i + 1);
+			await expect(v.editor).toHaveValue(exercise.code);
+			await expect(v.report).toContainText(t.empty);
+
+			await v.try(exercise.code);
+			await expect(v.heading).toHaveText(t.refused(exercise.id === 'property' ? 2 : 1));
+			await expect(v.report).toContainText(t.meaning);
+
+			await v.try(comment[exercise.id] + exercise.code);
+			await expect(v.heading).toHaveText(t.refused(exercise.id === 'property' ? 2 : 1));
+
+			await v.try(exercise.code.replace(...other[exercise.id]));
+			await expect(v.heading).toHaveText(t.repaired);
+
+			await v.try(exercise.solution);
+			await expect(v.heading).toHaveText(t.repaired);
+			await expect(v.report).toContainText(exercise.outputs[0].split('\n')[0]);
+			await expect(v.report).toContainText(t.why);
+		});
+	}
+}
+
+test('the first click fetches the compiler, the next ones fetch nothing', async ({ page }) => {
+	const { t, ...v } = tour(page);
+	await v.open();
+	await page.waitForLoadState('networkidle');
+	const urls: string[] = [];
+	page.on('request', (request) => {
+		if (!/^(blob|data|about):/.test(request.url())) urls.push(request.url());
+	});
+
+	const start = Date.now();
+	await v.run.click();
+	await expect(v.report).toContainText(FIRST_ERROR.message, { timeout: 30_000 });
+	const elapsed = Date.now() - start;
+	expect(urls).toHaveLength(1);
+	expect(urls[0]).toMatch(/\/_app\/immutable\/assets\/compiler\.worker\.[\w-]+\.js$/);
+
+	const response = await page.request.get(urls[0], { headers: { 'Accept-Encoding': 'gzip' } });
+	const weight = Number(response.headers()['content-length']);
+	expect(weight).toBeGreaterThan(100_000);
+	// The page announces "about 1 MB".
+	expect(weight).toBeLessThan(1_200_000);
+	test.info().annotations.push({ type: 'first result', description: `${elapsed} ms, ${weight} bytes` });
+
+	urls.length = 0;
+	const again = Date.now();
+	await v.try(EXERCISES[0].solution);
+	await expect(v.heading).toHaveText(t.repaired);
+	test.info().annotations.push({ type: 'next result', description: `${Date.now() - again} ms` });
+	expect(urls).toEqual([]);
+});
+
+test('a program that never ends is stopped, and the page stays usable', async ({ page }) => {
+	const { t, ...v } = tour(page);
+	await v.open();
+	await v.try(EXERCISES[0].code);
+
+	const start = Date.now();
+	await v.editor.fill(`console.log('before');\nwhile (true) {}`);
+	await v.run.click();
+	// The page answers while the program spins.
+	await v.editor.press('End');
+	await expect(v.heading).toHaveText(t.timeout, { timeout: 10_000 });
+	expect(Date.now() - start).toBeGreaterThan(4_500);
+	expect(Date.now() - start).toBeLessThan(8_000);
+	await expect(v.report).toContainText('before');
+
+	await v.try(`while (true) console.log('0123456789');`);
+	await expect(v.heading).toHaveText(t.outputLimit);
+	expect((await v.report.locator('pre').textContent())?.length).toBeLessThanOrEqual(10_000);
+
+	await v.try(`while (true) { try { console.log('x'); } catch {} }`);
+	await expect(v.heading).toHaveText(t.outputLimit);
+
+	// A type that never settles: the compiler itself is stopped or gives up, then comes back.
+	await v.try(
+		`type Loop<T extends unknown[]> = T['length'] extends 900 ? T : Loop<[...T, 0]>;\n` +
+			`type Many<T> = { [K in keyof T]: Loop<[T[K]]> };\nconst a: Many<Loop<[]>> = 1;`
+	);
+	await v.try(EXERCISES[0].solution);
+	await expect(v.heading).toHaveText(t.repaired);
+});
+
+test('the sandbox reaches neither the network nor the storage', async ({ page, baseURL }) => {
+	const { ...v } = tour(page);
+	await v.open();
+	await v.try(EXERCISES[0].solution);
+
+	// From a program written in the editor.
+	await v.try(`const g = globalThis as any;
+try { g.indexedDB.open('x'); console.log('storage open'); }
+catch (error) { console.log('storage: ' + (error as Error).name); }
+try { g.importScripts('${baseURL}favicon.svg'); console.log('script open'); }
+catch (error) { console.log('script: ' + (error as Error).name); }
+console.log('origin: ' + g.origin);`);
+	await expect(v.report).toContainText('storage: SecurityError');
+	await expect(v.report).toContainText('script: NetworkError');
+	await expect(v.report).toContainText('origin: null');
+
+	// Calls that answer later, from a worker created as the page creates them.
+	await page.evaluate(() => caches.open('site'));
+	const outside: string[] = [];
+	page.on('request', (r) => r.url().includes('sandbox-probe') && outside.push(r.url()));
+	const frame = page.frames().find((f) => f !== page.mainFrame())!;
+	const answers = await frame.evaluate(
+		(url) =>
+			new Promise((resolve) => {
+				const script = `
+					const socket = () => new Promise((yes, no) => {
+						const s = new WebSocket(${JSON.stringify(url.replace(/^http/, 'ws'))});
+						s.onopen = yes; s.onerror = () => no(new Error('refused'));
+					});
+					const settle = (p) => Promise.resolve().then(p).then(() => 'open', () => 'blocked');
+					Promise.all([
+						settle(() => fetch(${JSON.stringify(url)}, { mode: 'no-cors' })),
+						settle(socket),
+						// Safari gives the frame a cache of its own; it must not be the site's.
+						settle(() => caches.has('site').then((seen) => seen || Promise.reject()))
+					]).then((all) => postMessage(all));`;
+				const worker = new Worker(URL.createObjectURL(new Blob([script])));
+				worker.onmessage = ({ data }) => resolve(data);
+			}),
+		`${baseURL}en?sandbox-probe`
+	);
+	expect(answers).toEqual(['blocked', 'blocked', 'blocked']);
+	expect(outside).toEqual([]);
+	expect(await page.locator('iframe').getAttribute('sandbox')).toBe('allow-scripts');
+});
+
+test('the tour comes back after a reload, and starts again on request', async ({ page }) => {
+	const { t, ...v } = tour(page, 'fr');
+	await v.open();
+	await page.evaluate(() => localStorage.setItem('other', 'kept'));
+	await v.try(EXERCISES[0].solution);
+	await page.getByRole('link', { name: t.next }).click();
+	await expect(page.getByRole('heading', { name: t.exercises.property.title })).toBeFocused();
+	await v.editor.fill('// en cours');
+
+	await v.open();
+	await expect(page).toHaveURL(/\?n=2$/);
+	await expect(v.editor).toHaveValue('// en cours');
+	await expect(page.getByText(t.resumed)).toBeVisible();
+	await expect(page.getByRole('navigation', { name: t.steps })).toContainText(t.repaired);
+
+	await page.getByRole('button', { name: t.restart }).click();
+	await expect(page.getByRole('button', { name: t.restartNo })).toBeFocused();
+	await page.keyboard.press('Enter');
+	await expect(page.getByRole('button', { name: t.restart })).toBeFocused();
+	await expect(v.editor).toHaveValue('// en cours');
+
+	await page.getByRole('button', { name: t.restart }).click();
+	await page.getByRole('button', { name: t.restartYes }).click();
+	await expect(page).toHaveURL(/\?n=1$/);
+	await expect(v.editor).toHaveValue(EXERCISES[0].code);
+	expect(await page.evaluate(() => localStorage.getItem('ra:visite:v1'))).toBeNull();
+	expect(await page.evaluate(() => localStorage.getItem('other'))).toBe('kept');
+});
+
+test('the broken program can be restored, and the change undone', async ({ page }) => {
+	const { t, ...v } = tour(page);
+	await v.open();
+	await v.editor.fill('mine');
+	await page.getByRole('button', { name: t.reset }).click();
+	await expect(v.editor).toHaveValue(EXERCISES[0].code);
+	await page.getByRole('button', { name: t.undoReset }).click();
+	await expect(v.editor).toHaveValue('mine');
+});
+
+test('the tour works when the browser blocks storage, and says so', async ({ page }) => {
+	await page.addInitScript(() => {
+		Object.defineProperty(window, 'localStorage', {
+			get() {
+				throw new DOMException('denied', 'SecurityError');
+			}
+		});
+	});
+	const { t, ...v } = tour(page, 'fr');
+	await v.open();
+	await expect(page.getByText(t.storageBlocked)).toBeVisible();
+	await v.try(EXERCISES[0].solution);
+	await expect(v.heading).toHaveText(t.repaired);
+});
+
+test('a compiler that cannot be loaded is said, and can be tried again', async ({ page }) => {
+	const { t, ...v } = tour(page);
+	await page.route(/compiler\.worker/, (route) => route.abort());
+	await v.open();
+	await v.try(EXERCISES[0].solution);
+	await expect(v.report).toContainText(t.loadFailed);
+	await expect(v.editor).toHaveValue(EXERCISES[0].solution);
+	await page.unroute(/compiler\.worker/);
+	await v.run.click();
+	await expect(v.heading).toHaveText(t.repaired, { timeout: 30_000 });
+});
+
+test('the wait is announced while the compiler loads', async ({ page }) => {
+	const { t, ...v } = tour(page);
+	let release = () => {};
+	const held = new Promise<void>((resolve) => (release = resolve));
+	await page.route(/compiler\.worker/, async (route) => {
+		await held;
+		await route.continue();
+	});
+	await v.open();
+	await v.run.click();
+	await expect(v.report).toContainText(t.loading);
+	await expect(page.getByRole('status')).toHaveText(t.loading);
+	await expect(v.report).toContainText(t.slow, { timeout: 12_000 });
+	release();
+	await expect(v.report).toContainText(FIRST_ERROR.message, { timeout: 30_000 });
+});
+
+test('the whole tour can be done with the keyboard alone', async ({ page, isMobile }) => {
+	test.skip(isMobile, 'no keyboard');
+	const { t, ...v } = tour(page);
+	await v.open(2);
+	await expect(v.editor).toBeEditable();
+	for (let i = 0; i < 20 && !(await v.editor.evaluate((e) => e === document.activeElement)); i++) {
+		await page.keyboard.press('Tab');
+	}
+	await expect(v.editor).toBeFocused();
+	await page.keyboard.press('Control+Enter');
+	await expect(v.heading).toHaveText(t.refused(2), { timeout: 30_000 });
+	await expect(page.getByRole('status')).toContainText(t.line(7));
+
+	await page.keyboard.press('Control+Home');
+	for (let i = 0; i < 2; i++) await page.keyboard.press('ArrowDown');
+	await page.keyboard.press('End');
+	await page.keyboard.type('\n  phone?: string;');
+	await page.keyboard.press('Control+Enter');
+	await expect(v.heading).toHaveText(t.repaired);
+
+	// Tab leaves the editor.
+	await page.keyboard.press('Tab');
+	await expect(v.run).toBeFocused();
+	const next = page.getByRole('link', { name: t.next });
+	for (let i = 0; i < 10 && !(await next.evaluate((e) => e === document.activeElement)); i++) {
+		await page.keyboard.press('Tab');
+	}
+	await page.keyboard.press('Enter');
+	await expect(page.getByRole('heading', { name: t.exercises.partial.title })).toBeFocused();
+});
+
+test.describe('without JavaScript', () => {
+	test.use({ javaScriptEnabled: false });
+	test('the three programs and their tasks can be read', async ({ page }) => {
+		const { t, ...v } = tour(page, 'fr');
+		await v.open();
+		for (const [i, { id, code }] of EXERCISES.entries()) {
+			if (i) await page.getByRole('navigation', { name: t.steps }).getByRole('link').nth(i).click();
+			await expect(page.getByRole('heading', { name: t.exercises[id].title })).toBeVisible();
+			await expect(v.editor).toHaveValue(code);
+		}
+		await expect(page.locator('noscript p')).toHaveText(t.noScript);
+		await expect(page.locator('noscript p')).toBeVisible();
+		await expect(v.run).toBeDisabled();
+		await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
+	});
+});
+
+for (const width of [360, 390, 1440]) {
+	for (const colorScheme of ['dark', 'light'] as const) {
+		test(`${width} px, ${colorScheme}: readable, and nothing overflows`, async ({ page }) => {
+			await page.setViewportSize({ width, height: 800 });
+			await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+			const { t, ...v } = tour(page, 'fr');
+			await v.open(3);
+			await expect(v.run).toBeEnabled();
+			await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
+
+			const check = async () => {
+				const size = await page.evaluate(() => {
+					const editor = document.querySelector('textarea')!;
+					const copy = document.querySelector('.copy')!;
+					return {
+						page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+						hidden: editor.scrollHeight - editor.clientHeight,
+						copy: Math.abs(copy.getBoundingClientRect().height - editor.scrollHeight)
+					};
+				});
+				expect(size.page).toBe(0);
+				expect(size.hidden).toBeLessThanOrEqual(1);
+				expect(size.copy).toBeLessThanOrEqual(1);
+				const { violations } = await new AxeBuilder({ page })
+					.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+					.exclude('iframe')
+					.analyze();
+				expect(violations.map((x) => `${x.id}: ${x.nodes.map((n) => n.target).join(' ')}`)).toEqual([]);
+			};
+
+			await check();
+			await v.try(EXERCISES[2].code);
+			await check();
+			await v.try(EXERCISES[2].solution);
+			await expect(v.heading).toHaveText(t.repaired);
+			await check();
+		});
+	}
+}

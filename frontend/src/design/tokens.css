@@ -16,7 +16,7 @@
 	/* Text */
 	--text-primary: #edebe8;
 	--text-secondary: #a5a4a0;
-	--text-tertiary: #6d6c68;
+	--text-tertiary: #8f8d88;
 	--text-inverse: #161618;
 
 	/* Accent — Amber/Gold */
@@ -29,8 +29,8 @@
 	/* Semantic */
 	--success: #6b8f71;
 	--success-muted: #6b8f7115;
-	--error: #c4554d;
-	--error-muted: #c4554d15;
+	--error: #e07a72;
+	--error-muted: #e07a7218;
 	--info: #5b8fb9;
 	--info-muted: #5b8fb915;
 	--warning: #c49a4d;
@@ -40,7 +40,7 @@
 	--code-keyword: #c4a7e7;
 	--code-string: #a8c99c;
 	--code-function: #e2bc5a;
-	--code-comment: #5c5b58;
+	--code-comment: #8f8d88;
 	--code-type: #7daecc;
 
 	/* Typography scale (fluid) */
@@ -92,15 +92,15 @@
 	--surface-subtle: #d4d3d0;
 
 	--text-primary: #1a1a1d;
-	--text-secondary: #6b6a67;
-	--text-tertiary: #9b9a97;
+	--text-secondary: #575653;
+	--text-tertiary: #666562;
 	--text-inverse: #fafaf8;
 
-	--accent: #b8892e;
-	--accent-hover: #a07825;
-	--accent-muted: #b8892e18;
-	--accent-subtle: #b8892e10;
-	--accent-text: #8a6820;
+	--accent: #82621d;
+	--accent-hover: #6b5017;
+	--accent-muted: #82621d18;
+	--accent-subtle: #82621d10;
+	--accent-text: #82621d;
 
 	--success: #4a7050;
 	--success-muted: #4a705015;
@@ -111,9 +111,9 @@
 	--warning: #a07825;
 
 	--code-bg: #f0efec;
-	--code-keyword: #7c5db8;
+	--code-keyword: #7351b0;
 	--code-string: #4a7050;
-	--code-function: #a07825;
-	--code-comment: #9b9a97;
+	--code-function: #82621d;
+	--code-comment: #666562;
 	--code-type: #3d6f94;
 }
