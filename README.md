@@ -9,6 +9,7 @@ Try it: [guided tour in English](https://tferhat.com/projects/reverse-academy/en
 - **A guided tour of three TypeScript repairs**, in English and in French, without an account.
 - The code is compiled and run in the browser. No server receives it.
 - An answer is judged on what the compiler says and on what the program prints, not on its text. `user.name` and `String(user.id)` are both accepted; the right expression left in a comment is not.
+- The program then runs again with other people's data. An expected output written by hand fails there.
 - Your code and your repairs stay in the browser's `localStorage`, under one key that the page can erase.
 
 ## What does not
@@ -24,14 +25,15 @@ Try it: [guided tour in English](https://tferhat.com/projects/reverse-academy/en
   | Build a REST API, Backward | `problem-first` | intermediate | 16 | 60 min |
 
 - There are no accounts, no saved progress on a server and no achievements. The API has code for them; the site does not use it.
-- `/explore` and `/learn` lead to the tour. The components and engine of the full paths (`lib/components/learning`, `lib/engine`, `lib/workers`) are in the repository, unused by any public page.
+- `/explore` and `/learn` lead to the tour, with or without a language in the address. The components and engine of the full paths (`lib/components/learning`, `lib/engine`, `lib/workers`) are in the repository, unused by any public page.
 
 ## How the tour runs code
 
 1. The first click on Run fetches the TypeScript compiler and its standard library declarations: about 0.8 MB with Brotli, 1.1 MB with gzip. Later runs fetch nothing.
 2. The page creates an `<iframe sandbox="allow-scripts">`. Its origin is opaque, so it cannot read the cookies or the storage of the site. Its content security policy sets `connect-src 'none'`.
-3. Inside it, one Web Worker compiles and a new one runs each program. A run is stopped after 5 seconds or 10,000 printed characters.
+3. Inside it, one Web Worker compiles and a new one runs each program. A program is stopped after 2 seconds or 10,000 printed characters. The compiler adds a look at the clock to every loop and function, because a browser lets a busy worker run on for up to 2 seconds after it is told to stop. Memory itself has no limit: a greedy program could still bring the tab down on a small device. The code is saved before each run, and on return the page says what happened and runs nothing.
 4. Extra lines are compiled after the program to check the repair. For instance, a function that now accepts anything is refused.
+5. If all is well, the same program runs once more with the names, addresses and numbers of its data replaced. The output must follow.
 
 The code is in [`frontend/src/lib/visite`](frontend/src/lib/visite).
 
@@ -80,7 +82,7 @@ cargo test
 
 ## Accessibility
 
-The target is WCAG 2.1 AA. The tour and the public pages pass the automatic axe-core rules in light and dark, and the tour can be done with the keyboard alone. No manual audit has been made.
+The target is WCAG 2.1 AA. In CI, axe-core checks the home page, the account page, the "not found" pages and the three repairs, in light and dark. Each repair is checked before a run, after a compiler error, after a refused answer and once repaired. The tour can be done with the keyboard alone. No manual audit has been made.
 
 ## Layout
 
