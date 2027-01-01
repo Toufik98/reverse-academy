@@ -30,7 +30,7 @@ Try it: [guided tour in English](https://tferhat.com/projects/reverse-academy/en
 ## How the tour runs code
 
 1. The first click on Run fetches the TypeScript compiler and its standard library declarations: about 0.8 MB with Brotli, 1.1 MB with gzip. Later runs fetch nothing.
-2. The page creates an `<iframe sandbox="allow-scripts">`. Its origin is opaque, so it cannot read the cookies or the storage of the site. Its content security policy sets `connect-src 'none'`.
+2. The page creates an `<iframe sandbox="allow-scripts">`. Its origin is opaque, so it cannot read the cookies or the storage of the site. Its content security policy sets `connect-src 'none'`. That is not enough in Firefox, which lets a worker open an `EventSource` or load a font all the same. So before a program starts, its worker loses everything that browsers add to the JavaScript language: requests, workers, fonts, storage, timers.
 3. Inside it, one Web Worker compiles and a new one runs each program. A program is stopped after 2 seconds or 10,000 printed characters. The compiler adds a look at the clock to every loop and function, because a browser lets a busy worker run on for up to 2 seconds after it is told to stop. Memory itself has no limit: a greedy program could still bring the tab down on a small device. The code is saved before each run, and on return the page says what happened and runs nothing.
 4. Extra lines are compiled after the program to check the repair. For instance, a function that now accepts anything is refused.
 5. If all is well, the same program runs once more with the names, addresses and numbers of its data replaced. The output must follow.

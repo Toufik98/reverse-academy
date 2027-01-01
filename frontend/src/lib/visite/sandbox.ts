@@ -8,7 +8,8 @@ import { programParts } from './program';
 /**
  * The frame has no `allow-same-origin`: its origin is opaque, so it cannot read the
  * cookies or the storage of this site. Its workers inherit the policy below, which
- * leaves them no way to reach the network.
+ * closes the network, except for what Firefox lets through: program-prelude.js takes
+ * that away from each program before it starts.
  */
 const POLICY =
 	"default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:; connect-src 'none'";
