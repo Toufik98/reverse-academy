@@ -182,7 +182,7 @@ pub async fn submit_step(
     let id = uuid::Uuid::now_v7().to_string();
 
     conn.execute(
-        "INSERT INTO user_progress (id, user_id, path_id, step_id, status, attempts, answer_json, completed_at, last_active_at) VALUES (?1, ?2, ?3, ?4, 'completed', ?5, ?6, datetime('now'), datetime('now')) ON CONFLICT(user_id, step_id) DO UPDATE SET status = 'completed', attempts = ?5, answer_json = ?6, completed_at = datetime('now'), last_active_at = datetime('now')",
+        "INSERT INTO user_progress (id, user_id, path_id, step_id, status, attempts, answer_json, completed_at, updated_at) VALUES (?1, ?2, ?3, ?4, 'completed', ?5, ?6, datetime('now'), datetime('now')) ON CONFLICT(user_id, step_id) DO UPDATE SET status = 'completed', attempts = ?5, answer_json = ?6, completed_at = datetime('now'), updated_at = datetime('now')",
         libsql::params![
             id.as_str(),
             user_id.as_str(),
@@ -251,7 +251,7 @@ pub async fn update_step(
 
     if let Some(attempts) = req.attempts {
         conn.execute(
-            "UPDATE user_progress SET attempts = ?1, last_active_at = datetime('now') WHERE user_id = ?2 AND step_id = ?3",
+            "UPDATE user_progress SET attempts = ?1, updated_at = datetime('now') WHERE user_id = ?2 AND step_id = ?3",
             libsql::params![attempts, user_id.as_str(), step_id.as_str()],
         )
         .await?;
@@ -259,7 +259,7 @@ pub async fn update_step(
 
     if let Some(status) = &req.status {
         conn.execute(
-            "UPDATE user_progress SET status = ?1, last_active_at = datetime('now') WHERE user_id = ?2 AND step_id = ?3",
+            "UPDATE user_progress SET status = ?1, updated_at = datetime('now') WHERE user_id = ?2 AND step_id = ?3",
             libsql::params![status.as_str(), user_id.as_str(), step_id.as_str()],
         )
         .await?;
@@ -267,7 +267,7 @@ pub async fn update_step(
 
     if let Some(answer_json) = &req.answer_json {
         conn.execute(
-            "UPDATE user_progress SET answer_json = ?1, last_active_at = datetime('now') WHERE user_id = ?2 AND step_id = ?3",
+            "UPDATE user_progress SET answer_json = ?1, updated_at = datetime('now') WHERE user_id = ?2 AND step_id = ?3",
             libsql::params![answer_json.as_str(), user_id.as_str(), step_id.as_str()],
         )
         .await?;

@@ -46,7 +46,9 @@ The code is in [`frontend/src/lib/visite`](frontend/src/lib/visite).
 | Tests | Vitest, Playwright, axe-core, `cargo test` |
 | Delivery | GitHub Actions, two Docker images |
 
-The public pages work without the API. The site only relays `/api/health` to it. An admin area for editing paths exists under `/{en,fr}/admin`; it needs the API and its admin token.
+The public pages work without the API. The site only relays `/api/health` to it. An admin area for editing paths exists under `/{en,fr}/admin`; it needs the API in development, with its admin token.
+
+The API serves its account, progress, analytics, admin and Swagger routes only when `ENVIRONMENT` is `development`. Elsewhere it answers for its health, the paths and the list of achievements, all read-only. A learner's token opens that learner's data and nobody else's. The API runs no code and sends no e-mail.
 
 ## Run it
 
@@ -60,7 +62,7 @@ npm run dev        # http://localhost:5173
 
 With the API, Rust 1.88 as in CI: copy `.env.example` to `.env`, fill it in, then run `./scripts/dev.sh`.
 
-With Docker, `docker compose up --build` starts the site, the API, a code runner (Piston) and nginx. Only nginx publishes ports, 80 and 443, and it expects its certificates in `nginx/ssl/`.
+With Docker, `docker compose up --build` starts the site, the API and nginx. Only nginx publishes ports, 80 and 443, and it expects its certificates in `nginx/ssl/`.
 
 ## Test it
 

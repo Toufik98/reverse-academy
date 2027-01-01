@@ -3,7 +3,9 @@
  * Seed script: Import all learning path JSON files into the database via the Admin API.
  *
  * Usage:
- *   node scripts/seed-paths.cjs [--api-url http://localhost:8080] [--token dev-admin-token]
+ *   node scripts/seed-paths.cjs [--api-url http://localhost:8080] [--token <token>]
+ *
+ * The token defaults to ADMIN_TOKEN. The API serves this route only with ENVIRONMENT=development.
  */
 
 const fs = require('fs');
@@ -15,7 +17,7 @@ const API_URL = process.argv.includes('--api-url')
 
 const TOKEN = process.argv.includes('--token')
   ? process.argv[process.argv.indexOf('--token') + 1]
-  : 'dev-admin-token';
+  : process.env.ADMIN_TOKEN;
 
 const CONTENT_DIR = path.join(__dirname, '..', 'frontend', 'src', 'content', 'en', 'paths');
 
