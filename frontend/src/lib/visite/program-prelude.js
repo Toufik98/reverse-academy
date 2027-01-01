@@ -44,11 +44,20 @@
 	}
 
 	self.addEventListener('unhandledrejection', (event) => fail(event.reason));
+	/** @type {{ __probe?: Function }} */
+	const exported = {};
 	try {
-		program({ log: write, info: write, warn: write, error: write }, {}, tick);
+		program({ log: write, info: write, warn: write, error: write }, exported, tick);
 	} catch (error) {
 		fail(error);
 	}
-	// Promises already settled run before this.
-	later(() => post({ type: 'done' }), 0);
+	// Runs once no promise is left to settle.
+	later(() => {
+		try {
+			exported.__probe?.();
+		} catch (error) {
+			fail(error);
+		}
+		post({ type: 'done' });
+	}, 0);
 })

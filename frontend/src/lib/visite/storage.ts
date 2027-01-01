@@ -112,3 +112,23 @@ export function resetTour(store = browserStore): void {
 		// Nothing was saved either.
 	}
 }
+
+const RUN_LOCK = `${KEY}:run`;
+
+/** Says to the other tabs that a run is going on. The browser takes the lock back if the page dies. */
+export function holdRun(): () => void {
+	let release = () => {};
+	const over = new Promise<void>((resolve) => (release = resolve));
+	navigator.locks?.request(RUN_LOCK, { mode: 'shared' }, () => over).catch(() => {});
+	return release;
+}
+
+/** True when a run noted in the storage belongs to a tab that is still there. */
+export async function isRunHeld(): Promise<boolean> {
+	try {
+		const { held } = await navigator.locks.query();
+		return held?.some(({ name }) => name === RUN_LOCK) ?? false;
+	} catch {
+		return false;
+	}
+}

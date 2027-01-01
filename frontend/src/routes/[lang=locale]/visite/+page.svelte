@@ -12,7 +12,15 @@
 	import { EXERCISES, MAX_CODE, type ExerciseId } from '$lib/visite/exercises';
 	import { judge, type Verdict } from '$lib/visite/judge';
 	import { LoadError, Sandbox } from '$lib/visite/sandbox';
-	import { emptyTour, loadTour, resetTour, saveChange, type SavedExercise } from '$lib/visite/storage';
+	import {
+		emptyTour,
+		holdRun,
+		isRunHeld,
+		loadTour,
+		resetTour,
+		saveChange,
+		type SavedExercise
+	} from '$lib/visite/storage';
 	import type { PageData } from './$types';
 
 	export let data: PageData;
@@ -35,6 +43,7 @@
 	let crashed: Partial<Record<ExerciseId, true>> = {};
 	/** The exercise whose run is noted in the storage. */
 	let started: ExerciseId | null = null;
+	let releaseRun = () => {};
 	let settling: ReturnType<typeof setTimeout> | undefined;
 	let failures: Partial<Record<ExerciseId, number>> = {};
 	/** Code put aside by "restore", until the next edit. */
@@ -100,6 +109,7 @@
 		endRun();
 		// Written before anything heavy: a program that fills the memory can bring the page down.
 		started = current.id;
+		releaseRun = holdRun();
 		store(current.id, { code: source, running: true });
 
 		let slow: ReturnType<typeof setTimeout> | undefined;
@@ -147,6 +157,18 @@
 		clearTimeout(settling);
 		if (started) store(started, { running: undefined });
 		started = null;
+		releaseRun();
+	}
+
+	/** A note left by a page that died: says so. The note of another tab still running is not ours. */
+	async function findCrash() {
+		const noted = EXERCISES.filter(({ id }) => tour.exercises[id]?.running);
+		if (!noted.length || (await isRunHeld()) || started) return;
+		notice = t.crashed;
+		for (const { id } of noted) {
+			crashed = { ...crashed, [id]: true };
+			store(id, { running: undefined, repaired: false, variant: undefined });
+		}
 	}
 
 	/** What a screen reader hears after a run; the full report stays readable in the panel. */
@@ -196,6 +218,7 @@
 	async function restart() {
 		clearTimeout(settling);
 		started = null;
+		releaseRun();
 		resetTour();
 		tour = emptyTour();
 		reports = {};
@@ -216,12 +239,7 @@
 		interactive = true;
 		if (Object.keys(tour.exercises).length) notice = t.resumed;
 		const place = data.chosen ? step : tour.step;
-		for (const { id } of EXERCISES) {
-			if (!tour.exercises[id]?.running) continue;
-			crashed = { ...crashed, [id]: true };
-			notice = t.crashed;
-			store(id, { running: undefined, repaired: false, variant: undefined });
-		}
+		findCrash();
 		if (place !== step) {
 			goto(`${here}?n=${place}`, { replaceState: true, noScroll: true, keepFocus: true });
 		}

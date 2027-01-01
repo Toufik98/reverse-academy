@@ -38,9 +38,12 @@ function execute(js: string): Execution {
 			if (m.type === 'error') error = m.message;
 		},
 		addEventListener() {},
-		setTimeout() {}
+		setTimeout: (callback: () => void) => tasks.push(callback)
 	};
-	runInNewContext(programScript(js, MAX_OUTPUT), { self }, { timeout: 1000 });
+	const tasks: (() => void)[] = [];
+	// As in a browser: pending promises first, then the tasks.
+	runInNewContext(programScript(js, MAX_OUTPUT), { self }, { timeout: 1000, microtaskMode: 'afterEvaluate' });
+	for (const task of tasks) task();
 	return error
 		? { status: 'runtime-error', output, message: error }
 		: { status: 'done', output };

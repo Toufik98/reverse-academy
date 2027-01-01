@@ -253,7 +253,9 @@ const en: TourCopy = {
 				'wrong-type':
 					'`email: false` passes too: the function checks nothing. The fields that are present must keep their type.',
 				whole:
-					'The function now accepts an incomplete starting profile too. `User` must keep all its fields: relax `changes` only.',
+					'After the update, a name, an email address or a bio may now be missing. `User` must keep all its fields: relax `changes` only.',
+				'unknown-field':
+					'`nmae` passes too, despite the typo. The function must accept the fields of `User` and nothing else.',
 				'other-change':
 					'The email changes, but `updateUser` loses a change of name or bio. Every field received must be applied.'
 			}
@@ -390,7 +392,9 @@ const fr: TourCopy = {
 				'wrong-type':
 					'`email: false` passe aussi : la fonction ne vérifie plus rien. Les champs présents doivent garder leur type.',
 				whole:
-					"La fonction accepte aussi un profil de départ incomplet. `User` doit garder tous ses champs : n'assouplissez que `changes`.",
+					"Après la mise à jour, le nom, l'e-mail ou la bio peut maintenant manquer. `User` doit garder tous ses champs : n'assouplissez que `changes`.",
+				'unknown-field':
+					'`nmae` passe aussi, malgré la faute. La fonction ne doit accepter que les champs de `User`.',
 				'other-change':
 					"L'e-mail change, mais `updateUser` perd un changement de nom ou de bio. Chaque champ reçu doit être appliqué."
 			}

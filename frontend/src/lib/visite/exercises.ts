@@ -99,6 +99,8 @@ const updated = updateUser(alice, {
 
 console.log(\`\${updated.name}, \${updated.email}\`);`;
 
+const WHOLE_USER = `{ name: 'Zoe', email: 'zoe@example.com', bio: 'Cook' }`;
+
 export const EXERCISES: readonly Exercise[] = [
 	{
 		id: 'argument',
@@ -166,15 +168,20 @@ export const EXERCISES: readonly Exercise[] = [
 		controls: [
 			{
 				id: 'other-field',
-				code: `updateUser({} as Parameters<typeof updateUser>[0], { name: 'Zoe' });`,
+				code: `updateUser(${WHOLE_USER}, { name: 'Max' });`,
 				expect: 'accepted'
 			},
 			{
 				id: 'wrong-type',
-				code: `updateUser({} as Parameters<typeof updateUser>[0], { email: false });`,
+				code: `updateUser(${WHOLE_USER}, { email: false });`,
 				expect: 'refused'
 			},
-			{ id: 'whole', code: `updateUser({ name: 'Zoe' }, {});`, expect: 'refused' }
+			{ id: 'unknown-field', code: `updateUser(${WHOLE_USER}, { nmae: 'Max' });`, expect: 'refused' },
+			{
+				id: 'whole',
+				code: `const control = updateUser(${WHOLE_USER}, {}); [control.name, control.email, control.bio].map((text) => text.trim());`,
+				expect: 'accepted'
+			}
 		],
 		replay: {
 			data: [
