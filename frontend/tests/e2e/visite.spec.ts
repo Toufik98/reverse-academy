@@ -277,8 +277,11 @@ test('a program that brought the page down is said on return, with the code kept
 	const during = await page.evaluate(() => localStorage.getItem('ra:visite:v1')!);
 	expect(during).toContain('"running":true');
 
-	// Leaving on purpose during a run is not a crash.
-	await page.reload();
+	// Leaving on purpose during a run is not a crash. The page reloads itself, as for a visitor: in
+	// Firefox, page.reload() opens a new navigation instead, which can lose what pagehide writes.
+	const reloaded = page.waitForEvent('load');
+	await page.evaluate(() => void setTimeout(() => location.reload()));
+	await reloaded;
 	await expect(page.getByText(t.resumed)).toBeVisible();
 	await expect(v.report).toContainText(t.empty);
 
