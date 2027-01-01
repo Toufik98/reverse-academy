@@ -95,13 +95,16 @@ impl Default for RateLimiters {
 }
 
 /// Generic rate limit middleware factory.
-/// Extract client key from `X-Forwarded-For` or fallback to socket addr.
+/// The client key is the last address of `X-Forwarded-For`, the one our proxy adds: the caller
+/// can write the others. Requests without the header share one key.
 pub fn extract_client_ip(request: &Request) -> String {
     request
         .headers()
-        .get("x-forwarded-for")
+        .get_all("x-forwarded-for")
+        .iter()
+        .next_back()
         .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.split(',').next())
+        .and_then(|v| v.split(',').next_back())
         .map(|s| s.trim().to_string())
         .unwrap_or_else(|| "unknown".to_string())
 }

@@ -355,6 +355,40 @@ async fn code_sent_by_a_visitor_never_runs() {
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
 
+/// The container is judged on its health: a busy minute must not make it look broken.
+#[tokio::test]
+async fn health_answers_when_the_limit_is_reached() {
+    let api = Api::start(&[]).await;
+    let mut refused = 0;
+    for _ in 0..260 {
+        let (status, _) = api
+            .call(&Method::GET, "/api/v1/health", None, &Value::Null)
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        let (status, _) = api
+            .call(&Method::GET, "/api/v1/paths", None, &Value::Null)
+            .await;
+        refused += usize::from(status == StatusCode::TOO_MANY_REQUESTS);
+    }
+    assert_eq!(refused, 60, "the other routes stay limited to 200");
+}
+
+/// A proxy adds the address it saw at the end; what comes before is the caller's word.
+#[tokio::test]
+async fn the_limit_follows_the_address_added_by_the_proxy() {
+    let mut api = Api::start(&[]).await;
+    let address = api.client.clone();
+    let mut refused = 0;
+    for n in 0..250 {
+        api.client = format!("invented-{n}, {address}");
+        let (status, _) = api
+            .call(&Method::GET, "/api/v1/paths", None, &Value::Null)
+            .await;
+        refused += usize::from(status == StatusCode::TOO_MANY_REQUESTS);
+    }
+    assert_eq!(refused, 50);
+}
+
 #[tokio::test]
 async fn progress_is_recorded() {
     let api = Api::development().await;

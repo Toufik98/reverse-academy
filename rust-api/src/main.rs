@@ -209,7 +209,6 @@ async fn main() {
 /// The public routes and, in development only, the private ones.
 fn app(state: Arc<AppState>) -> Router {
     let mut router = Router::new()
-        .route("/api/v1/health", get(routes::health::health_check))
         .route("/api/v1/paths", get(routes::paths::list_paths))
         .route("/api/v1/paths/:slug", get(routes::paths::get_path))
         .route("/api/v1/achievements", get(routes::achievements::list_all));
@@ -225,6 +224,8 @@ fn app(state: Arc<AppState>) -> Router {
         .layer(axum::middleware::from_fn(
             middleware::rate_limit::rate_limit_general,
         ))
+        // After the limit, so outside it: a busy minute must not make the container unhealthy.
+        .route("/api/v1/health", get(routes::health::health_check))
         // The route, never the address asked for: it can hold a token or an account.
         .layer(
             TraceLayer::new_for_http().make_span_with(|request: &Request| {
