@@ -39,8 +39,7 @@ reverse-academy/
 │   │   │   ├── engine/       # tutor-rules, step-validator, xp-calculator, etc.
 │   │   │   ├── stores/       # tutor, progress, gamification, locale, theme
 │   │   │   ├── types/        # path, progress, tutor, i18n, execution, gamification
-│   │   │   ├── server/       # auth (Lucia), db (Turso), email (Resend)
-│   │   │   └── workers/      # JS/Python executors
+│   │   │   └── server/       # auth (Lucia), db (Turso), email (Resend)
 │   │   ├── routes/[lang=locale]/  # Locale-prefixed routes (en/fr)
 │   │   ├── content/{en,fr}/  # Localized learning paths
 │   │   └── design/           # tokens.css, typography.css, codemirror-theme

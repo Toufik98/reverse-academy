@@ -283,7 +283,7 @@
 
 		for (const p of validationState.data) {
 			try {
-				const res = await fetch(`/api/v1/admin/paths/import`, {
+				const res = await fetch('/api/v1/admin/import', {
 					method: 'POST',
 					headers: {
 						'Content-Type': 'application/json',
