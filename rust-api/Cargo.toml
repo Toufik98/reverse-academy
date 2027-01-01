@@ -14,7 +14,6 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 libsql = "0.4"
 jsonwebtoken = "9"
-validator = { version = "0.18", features = ["derive"] }
 utoipa = { version = "4", features = ["axum_extras"] }
 utoipa-swagger-ui = { version = "7", features = ["axum"] }
 dotenvy = "0.15"
