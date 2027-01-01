@@ -1,13 +1,14 @@
 use axum::{
     extract::{Path, State},
     http::StatusCode,
-    Json,
+    Extension, Json,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use utoipa::ToSchema;
 
 use crate::error::AppError;
+use crate::middleware::auth::Claims;
 use crate::AppState;
 
 /// Analytics event payload for POST /analytics/event
@@ -55,8 +56,13 @@ pub struct EventTypeCount {
 )]
 pub async fn create_event(
     State(state): State<Arc<AppState>>,
+    Extension(claims): Extension<Claims>,
     Json(payload): Json<CreateAnalyticsEvent>,
 ) -> Result<(StatusCode, Json<serde_json::Value>), AppError> {
+    // The event belongs to the caller, whoever the body names.
+    if payload.user_id.is_some_and(|id| id != claims.sub) {
+        return Err(AppError::Forbidden);
+    }
     let conn = state.db.connect().map_err(|e| {
         tracing::error!("DB connection error: {}", e);
         AppError::Internal("Database connection failed".into())
@@ -64,35 +70,21 @@ pub async fn create_event(
 
     let id = uuid::Uuid::now_v7().to_string();
     let event_type = payload.event_type;
-    let user_id = payload.user_id;
     let metadata_str = payload
         .metadata
         .as_ref()
         .map(|m| serde_json::to_string(m).unwrap_or_default())
         .unwrap_or_else(|| "{}".to_string());
-    let user_id_str = user_id.clone().unwrap_or_default();
-    let user_id_param: &str = if user_id.is_some() { &user_id_str } else { "" };
 
     conn.execute(
-        "INSERT INTO analytics_events (id, event_type, metadata, user_id) VALUES (?1, ?2, ?3, NULLIF(?4, ''))",
-        libsql::params![
-            id.clone(),
-            event_type.clone(),
-            metadata_str,
-            user_id_param,
-        ],
+        "INSERT INTO analytics_events (id, event_type, metadata, user_id) VALUES (?1, ?2, ?3, ?4)",
+        libsql::params![id.clone(), event_type, metadata_str, claims.sub,],
     )
     .await
     .map_err(|e| {
         tracing::error!("Failed to insert analytics event: {}", e);
         AppError::Internal("Failed to record event".into())
     })?;
-
-    tracing::info!(
-        event_type = %event_type,
-        user_id = ?user_id,
-        "Analytics event recorded"
-    );
 
     Ok((
         StatusCode::CREATED,

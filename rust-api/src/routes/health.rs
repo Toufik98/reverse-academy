@@ -18,12 +18,6 @@ pub struct DbHealth {
     pub latency_ms: u64,
 }
 
-#[derive(Serialize, ToSchema)]
-pub struct PistonHealth {
-    pub status: String,
-    pub reachable: bool,
-}
-
 /// GET /api/v1/health — Service + DB status
 #[utoipa::path(
     get,
@@ -50,34 +44,5 @@ pub async fn health_check(State(state): State<Arc<AppState>>) -> Json<HealthResp
             latency_ms: latency,
         },
         version: env!("CARGO_PKG_VERSION").to_string(),
-    })
-}
-
-/// GET /api/v1/health/piston — Piston sidecar health
-#[utoipa::path(
-    get,
-    path = "/api/v1/health/piston",
-    tag = "health",
-    responses(
-        (status = 200, description = "Piston sidecar health", body = PistonHealth)
-    )
-)]
-pub async fn piston_health(State(state): State<Arc<AppState>>) -> Json<PistonHealth> {
-    let reachable = state
-        .http_client
-        .get(format!("{}/runtimes", state.config.piston_url))
-        .timeout(std::time::Duration::from_secs(3))
-        .send()
-        .await
-        .map(|r| r.status().is_success())
-        .unwrap_or(false);
-
-    Json(PistonHealth {
-        status: if reachable {
-            "healthy".into()
-        } else {
-            "unreachable".into()
-        },
-        reachable,
     })
 }

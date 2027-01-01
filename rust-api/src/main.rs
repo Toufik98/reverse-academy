@@ -1,5 +1,6 @@
 use axum::{
-    routing::{delete, get, patch, post},
+    extract::{MatchedPath, Request},
+    routing::{delete, get, post, put},
     Router,
 };
 use std::sync::Arc;
@@ -16,6 +17,8 @@ mod migrations;
 mod models;
 mod routes;
 mod services;
+#[cfg(test)]
+mod tests;
 
 use config::AppConfig;
 
@@ -28,14 +31,7 @@ use config::AppConfig;
     ),
     paths(
         routes::health::health_check,
-        routes::health::piston_health,
         routes::auth::verify_session,
-        routes::auth::forgot_password,
-        routes::auth::reset_password,
-        routes::auth::verify_email,
-        routes::auth::github_auth,
-        routes::auth::github_callback,
-        routes::execute::execute_code,
         routes::progress::get_all_progress,
         routes::progress::get_path_progress,
         routes::progress::submit_step,
@@ -66,16 +62,9 @@ use config::AppConfig;
         // health
         routes::health::HealthResponse,
         routes::health::DbHealth,
-        routes::health::PistonHealth,
         // auth
         routes::auth::VerifyRequest,
         routes::auth::VerifyResponse,
-        routes::auth::ForgotPasswordRequest,
-        routes::auth::ResetPasswordRequest,
-        routes::auth::MessageResponse,
-        // execute
-        routes::execute::ExecuteRequest,
-        routes::execute::ExecuteResponse,
         // progress
         routes::progress::ProgressEntry,
         routes::progress::SubmitStepRequest,
@@ -115,7 +104,6 @@ use config::AppConfig;
     tags(
         (name = "health", description = "Service health checks"),
         (name = "auth", description = "Authentication endpoints"),
-        (name = "execute", description = "Code execution via Piston"),
         (name = "progress", description = "Learning progress tracking"),
         (name = "achievements", description = "Gamification achievements"),
         (name = "users", description = "User preferences and account"),
@@ -131,7 +119,6 @@ struct ApiDoc;
 pub struct AppState {
     pub config: AppConfig,
     pub db: Arc<libsql::Database>,
-    pub http_client: reqwest::Client,
 }
 
 #[tokio::main]
@@ -148,22 +135,6 @@ async fn main() {
     dotenvy::dotenv().ok();
 
     let config = AppConfig::from_env();
-
-    // Initialize Sentry if DSN is configured
-    let _sentry_guard = std::env::var("SENTRY_DSN").ok().map(|dsn| {
-        sentry::init((
-            dsn,
-            sentry::ClientOptions {
-                release: sentry::release_name!(),
-                traces_sample_rate: if config.environment == "production" {
-                    0.1
-                } else {
-                    1.0
-                },
-                ..Default::default()
-            },
-        ))
-    });
 
     // Initialize Sentry if DSN is configured
     let _sentry_guard = std::env::var("SENTRY_DSN").ok().map(|dsn| {
@@ -202,123 +173,77 @@ async fn main() {
         .await
         .expect("Database migration failed");
 
+    if config.is_development() {
+        tracing::warn!("Development: account, admin and documentation routes are served");
+        for (name, value) in [
+            ("JWT_SECRET", &config.jwt_secret),
+            ("ADMIN_TOKEN", &config.admin_token),
+        ] {
+            if value.is_empty() {
+                tracing::warn!("{name} is not set: the routes that need it refuse every request");
+            }
+        }
+    } else {
+        tracing::info!("Only the public routes are served");
+    }
+    tracing::info!("This API sends no e-mail: RESEND_API_KEY and EMAIL_FROM are not read");
+
     let state = AppState {
         config: config.clone(),
         db: Arc::new(db),
-        http_client: reqwest::Client::new(),
     };
 
     let shared_state = Arc::new(state);
 
-    // Auth routes (rate limited: 5/min/IP)
-    let auth_routes = Router::new()
-        .route("/verify", post(routes::auth::verify_session))
-        .route("/forgot-password", post(routes::auth::forgot_password))
-        .route("/reset-password", post(routes::auth::reset_password))
-        .route("/verify-email/:token", get(routes::auth::verify_email))
-        .route("/github", get(routes::auth::github_auth))
-        .route("/github/callback", get(routes::auth::github_callback))
-        .layer(axum::middleware::from_fn(
-            middleware::rate_limit::rate_limit_auth,
-        ));
+    let app = app(shared_state);
 
-    // Execute routes (rate limited: 20/min/user)
-    let execute_routes = Router::new()
-        .route("/", post(routes::execute::execute_code))
-        .layer(axum::middleware::from_fn(
-            middleware::rate_limit::rate_limit_execute,
-        ));
+    tracing::info!("Reverse Academy API listening on {}", bind_addr);
 
-    // Protected routes (require auth)
-    let progress_routes = Router::new()
-        .route("/:user_id", get(routes::progress::get_all_progress))
-        .route(
-            "/:user_id/path/:path_id",
-            get(routes::progress::get_path_progress),
-        )
-        .route(
-            "/:user_id/step/:step_id",
-            post(routes::progress::submit_step),
-        )
-        .route(
-            "/:user_id/step/:step_id",
-            patch(routes::progress::update_step),
-        );
+    let listener = tokio::net::TcpListener::bind(&bind_addr)
+        .await
+        .expect("Failed to bind");
 
-    let achievement_routes = Router::new()
-        .route("/", get(routes::achievements::list_all))
-        .route("/:user_id", get(routes::achievements::user_achievements))
-        .route(
-            "/:user_id/check",
-            post(routes::achievements::check_achievements),
-        );
+    axum::serve(listener, app).await.expect("Server error");
+}
 
-    let user_routes = Router::new()
-        .route("/:user_id/preferences", get(routes::users::get_preferences))
-        .route(
-            "/:user_id/preferences",
-            patch(routes::users::update_preferences),
-        )
-        .route("/:user_id/export", post(routes::users::export_data))
-        .route("/:user_id", delete(routes::users::delete_user));
+/// The public routes and, in development only, the private ones.
+fn app(state: Arc<AppState>) -> Router {
+    let mut router = Router::new()
+        .route("/api/v1/paths", get(routes::paths::list_paths))
+        .route("/api/v1/paths/:slug", get(routes::paths::get_path))
+        .route("/api/v1/achievements", get(routes::achievements::list_all));
+    if state.config.is_development() {
+        router = router
+            .merge(SwaggerUi::new("/swagger-ui").url("/api-docs/openapi.json", ApiDoc::openapi()))
+            .nest("/api/v1/auth", auth_routes())
+            .nest("/api/v1/admin", admin_routes(&state))
+            .nest("/api/v1", learner_routes(&state));
+    }
 
-    // Paths routes (public, read-only)
-    let path_routes = Router::new()
-        .route("/", get(routes::paths::list_paths))
-        .route("/:slug", get(routes::paths::get_path));
-
-    // Admin routes (token-protected)
-    let admin_routes = Router::new()
-        .route("/stats", get(routes::admin::admin_stats))
-        .route("/paths", post(routes::admin::create_path))
-        .route("/paths/:id", axum::routing::put(routes::admin::update_path))
-        .route("/paths/:id", delete(routes::admin::delete_path))
-        .route("/paths/:path_id/steps", post(routes::admin::create_step))
-        .route(
-            "/paths/:path_id/steps/:step_id",
-            axum::routing::put(routes::admin::update_step),
-        )
-        .route(
-            "/paths/:path_id/steps/:step_id",
-            delete(routes::admin::delete_step),
-        )
-        .route(
-            "/paths/:path_id/steps/reorder",
-            post(routes::admin::reorder_steps),
-        )
-        .route("/import", post(routes::admin::import_path))
-        .route("/paths/:id/export", get(routes::admin::export_path));
-
-    // Analytics routes
-    let analytics_routes = Router::new()
-        .route("/event", post(routes::analytics::create_event))
-        .route("/:user_id/summary", get(routes::analytics::user_summary));
-
-    // Build full router
-    let app = Router::new()
-        // Swagger UI
-        .merge(SwaggerUi::new("/swagger-ui").url("/api-docs/openapi.json", ApiDoc::openapi()))
-        // Health (no auth, no rate limit)
-        .route("/api/v1/health", get(routes::health::health_check))
-        .route("/api/v1/health/piston", get(routes::health::piston_health))
-        // Nested route groups
-        .nest("/api/v1/auth", auth_routes)
-        .nest("/api/v1/execute", execute_routes)
-        .nest("/api/v1/progress", progress_routes)
-        .nest("/api/v1/achievements", achievement_routes)
-        .nest("/api/v1/users", user_routes)
-        .nest("/api/v1/paths", path_routes)
-        .nest("/api/v1/admin", admin_routes)
-        .nest("/api/v1/analytics", analytics_routes)
-        // Global layers
+    router
         .layer(axum::middleware::from_fn(
             middleware::rate_limit::rate_limit_general,
         ))
-        .layer(TraceLayer::new_for_http())
+        // After the limit, so outside it: a busy minute must not make the container unhealthy.
+        .route("/api/v1/health", get(routes::health::health_check))
+        // The route, never the address asked for: it can hold a token or an account.
+        .layer(
+            TraceLayer::new_for_http().make_span_with(|request: &Request| {
+                let route = request
+                    .extensions()
+                    .get::<MatchedPath>()
+                    .map_or("none", MatchedPath::as_str);
+                tracing::info_span!("request", method = %request.method(), route)
+            }),
+        )
         .layer(
             CorsLayer::new()
                 .allow_origin([
-                    config.frontend_url.parse().expect("Invalid FRONTEND_URL"),
+                    state
+                        .config
+                        .frontend_url
+                        .parse()
+                        .expect("Invalid FRONTEND_URL"),
                     "http://localhost:5173".parse().unwrap(),
                     "http://localhost:3000".parse().unwrap(),
                 ])
@@ -334,13 +259,81 @@ async fn main() {
                 ])
                 .allow_credentials(true),
         )
-        .with_state(shared_state);
+        .with_state(state)
+}
 
-    tracing::info!("Reverse Academy API listening on {}", bind_addr);
+/// Rate limited: 5/min/IP.
+fn auth_routes() -> Router<Arc<AppState>> {
+    Router::new()
+        .route("/verify", post(routes::auth::verify_session))
+        .layer(axum::middleware::from_fn(
+            middleware::rate_limit::rate_limit_auth,
+        ))
+}
 
-    let listener = tokio::net::TcpListener::bind(&bind_addr)
-        .await
-        .expect("Failed to bind");
+/// Routes about one learner. `require_learner` covers all of them: a token is needed, and a
+/// `:user_id` in the path must be the one of the token.
+fn learner_routes(state: &Arc<AppState>) -> Router<Arc<AppState>> {
+    Router::new()
+        .route(
+            "/progress/:user_id",
+            get(routes::progress::get_all_progress),
+        )
+        .route(
+            "/progress/:user_id/path/:path_id",
+            get(routes::progress::get_path_progress),
+        )
+        .route(
+            "/progress/:user_id/step/:step_id",
+            post(routes::progress::submit_step).patch(routes::progress::update_step),
+        )
+        .route(
+            "/achievements/:user_id",
+            get(routes::achievements::user_achievements),
+        )
+        .route(
+            "/achievements/:user_id/check",
+            post(routes::achievements::check_achievements),
+        )
+        .route(
+            "/users/:user_id/preferences",
+            get(routes::users::get_preferences).patch(routes::users::update_preferences),
+        )
+        .route("/users/:user_id/export", post(routes::users::export_data))
+        .route("/users/:user_id", delete(routes::users::delete_user))
+        .route("/analytics/event", post(routes::analytics::create_event))
+        .route(
+            "/analytics/:user_id/summary",
+            get(routes::analytics::user_summary),
+        )
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            middleware::auth::require_learner,
+        ))
+}
 
-    axum::serve(listener, app).await.expect("Server error");
+/// `require_admin` covers all of them.
+fn admin_routes(state: &Arc<AppState>) -> Router<Arc<AppState>> {
+    Router::new()
+        .route("/stats", get(routes::admin::admin_stats))
+        .route("/paths", post(routes::admin::create_path))
+        .route(
+            "/paths/:id",
+            put(routes::admin::update_path).delete(routes::admin::delete_path),
+        )
+        .route("/paths/:path_id/steps", post(routes::admin::create_step))
+        .route(
+            "/paths/:path_id/steps/:step_id",
+            put(routes::admin::update_step).delete(routes::admin::delete_step),
+        )
+        .route(
+            "/paths/:path_id/steps/reorder",
+            post(routes::admin::reorder_steps),
+        )
+        .route("/import", post(routes::admin::import_path))
+        .route("/paths/:id/export", get(routes::admin::export_path))
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            middleware::auth::require_admin,
+        ))
 }

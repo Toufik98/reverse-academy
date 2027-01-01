@@ -36,9 +36,6 @@ pub enum AppError {
     #[error("Database error: {0}")]
     Database(#[from] libsql::Error),
 
-    #[error("HTTP client error: {0}")]
-    HttpClient(#[from] reqwest::Error),
-
     #[error("JSON error: {0}")]
     Json(#[from] serde_json::Error),
 }
@@ -65,13 +62,6 @@ impl IntoResponse for AppError {
                 (
                     StatusCode::INTERNAL_SERVER_ERROR,
                     "Database error".to_string(),
-                )
-            }
-            AppError::HttpClient(e) => {
-                tracing::error!("HTTP client error: {}", e);
-                (
-                    StatusCode::BAD_GATEWAY,
-                    "Upstream service error".to_string(),
                 )
             }
             AppError::Json(e) => {
