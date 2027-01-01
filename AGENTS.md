@@ -36,7 +36,7 @@ reverse-academy/
 │   ├── src/
 │   │   ├── lib/
 │   │   │   ├── components/   # learning/ tutor/ gamification/ ui/ shared/
-│   │   │   ├── engine/       # execution-router, tutor-rules, xp-calculator, etc.
+│   │   │   ├── engine/       # tutor-rules, step-validator, xp-calculator, etc.
 │   │   │   ├── stores/       # tutor, progress, gamification, locale, theme
 │   │   │   ├── types/        # path, progress, tutor, i18n, execution, gamification
 │   │   │   ├── server/       # auth (Lucia), db (Turso), email (Resend)
