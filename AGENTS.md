@@ -40,7 +40,7 @@ reverse-academy/
 │   │   │   ├── stores/       # tutor, progress, gamification, locale, theme
 │   │   │   ├── types/        # path, progress, tutor, i18n, execution, gamification
 │   │   │   ├── server/       # auth (Lucia), db (Turso), email (Resend)
-│   │   │   └── workers/      # JS/Python executors
+│   │   │   └── workers/      # JS/SQL executors, unused
 │   │   ├── routes/[lang=locale]/  # Locale-prefixed routes (en/fr)
 │   │   ├── content/{en,fr}/  # Localized learning paths
 │   │   └── design/           # tokens.css, typography.css, codemirror-theme

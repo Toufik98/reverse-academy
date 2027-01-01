@@ -84,5 +84,3 @@ export const LANGUAGE_CONFIG: Record<SupportedLanguage, LanguageConfig> = {
 		codemirrorLang: 'java'
 	}
 };
-
-export const BROWSER_LANGUAGES: SupportedLanguage[] = ['javascript', 'typescript', 'python', 'sql'];
