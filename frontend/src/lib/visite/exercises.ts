@@ -177,9 +177,16 @@ export const EXERCISES: readonly Exercise[] = [
 				expect: 'refused'
 			},
 			{ id: 'unknown-field', code: `updateUser(${WHOLE_USER}, { nmae: 'Max' });`, expect: 'refused' },
+			// A generic function takes `{ name }` alone, but then refuses an email.
+			{
+				id: 'start',
+				code: `updateUser({ name: 'Zoe' }, { email: 'zoe@example.com' });`,
+				expect: 'refused'
+			},
+			{ id: 'user', code: `const control: User = { name: 'Zoe' };`, expect: 'refused' },
 			{
 				id: 'whole',
-				code: `const control = updateUser(${WHOLE_USER}, {}); [control.name, control.email, control.bio].map((text) => text.trim());`,
+				code: `async () => { const control = await updateUser(${WHOLE_USER}, {}); [control.name, control.email, control.bio].map((text) => text.trim()); };`,
 				expect: 'accepted'
 			}
 		],
@@ -190,8 +197,10 @@ export const EXERCISES: readonly Exercise[] = [
 			],
 			outputs: ['Zoe, zoe@example.com'],
 			probe: {
-				code: `const max = updateUser({ name: 'Max', email: 'max@example.com', bio: 'Cook' }, { name: 'Maxine', bio: 'Pilot' });
-console.log(max.name + ', ' + max.email + ', ' + max.bio);`,
+				code: `(async () => {
+const max = await updateUser({ name: 'Max', email: 'max@example.com', bio: 'Cook' }, { name: 'Maxine', bio: 'Pilot' });
+console.log(max.name + ', ' + max.email + ', ' + max.bio);
+})().catch(() => {});`,
 				output: 'Maxine, max@example.com, Pilot'
 			}
 		},

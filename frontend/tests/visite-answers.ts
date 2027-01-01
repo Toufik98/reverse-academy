@@ -68,7 +68,16 @@ export const accepted: Record<ExerciseId, [name: string, code: string][]> = {
 		['an exported interface', swap('argument', ['interface User', 'export interface User'], ['user.id)', 'user.name)'])],
 		['a comment at the very end', `${swap('argument', ['user.id)', 'user.name)'])} // repaired`],
 		['a generator', call('function* names() {', '  yield user.name;', '}', 'for (const n of names()) console.log(formatWelcome(n));')],
-		['try and catch', call('try {', '  console.log(formatWelcome(user.name));', '} catch (e) {', "  console.log('oops');", '}')]
+		['try and catch', call('try {', '  console.log(formatWelcome(user.name));', '} catch (e) {', "  console.log('oops');", '}')],
+		['an async pause', call('const wait = async (n: number) => { for (let i = 0; i < n; i++) await null; };', 'async function main(): Promise<void> {', '  await wait(5);', '  console.log(formatWelcome(user.name));', '}', 'void main();')],
+		['an async function called at once', call('(async () => {', '  const who = await user;', '  console.log(formatWelcome(who.name));', '})();')],
+		['Promise.all', call('Promise.all([user.name].map(async (n) => formatWelcome(n))).then((t) => console.log(t.join()));')],
+		['for await', call('async function* names() { yield user.name; }', '(async () => { for await (const n of names()) console.log(formatWelcome(n)); })();')],
+		['a promise made by hand', call('new Promise<string>((resolve) => resolve(user.name)).then(formatWelcome).then(console.log);')],
+		['finally', call('Promise.resolve(user.name).then((n) => console.log(formatWelcome(n))).finally(() => {});')],
+		['a rejection that is caught', call("Promise.reject(new Error('x')).catch(() => user.name).then((n) => console.log(formatWelcome(n)));")],
+		['a generic T extends string', swap('argument', ['formatWelcome(displayName: string)', 'formatWelcome<T extends string>(displayName: T)'], ['user.id)', 'user.name)'])],
+		['an arrow with its type on the left', swap('argument', [GREET, 'const formatWelcome: (n: string) => string = (n) => `Welcome back, ${n.trim()}!`;'], ['user.id)', 'user.name)'])]
 	],
 	property: [
 		['phone?: string', swap('property', [FIELD, `${FIELD}\n  phone?: string;`])],
@@ -88,7 +97,10 @@ export const accepted: Record<ExerciseId, [name: string, code: string][]> = {
 		['an arrow function', swap('property', PHONE, [PROFILE, "const renderProfile = (user: User): string =>\n  `${user.name}, ${user.email}, ${user.phone ?? 'no phone'}`;"])],
 		['if (user.phone)', swap('property', PHONE, ["const phone = user.phone ?? 'no phone';", "let phone = 'no phone';\n  if (user.phone) phone = user.phone;"])],
 		['a list and map', swap('property', PHONE, ['const alice: User = {', 'const people: User[] = [{'], ["'555-0100'\n};\nconst bob: User = {", "'555-0100'\n}, {"], ["'bob@example.com'\n};", "'bob@example.com'\n}];"], [SHOW, "console.log(people.map((one) => renderProfile(one)).join('\\n'));"])],
-		['an async main with await', swap('property', PHONE, [SHOW, 'async function main() {\n  for (const one of [alice, bob]) {\n    await null;\n    console.log(renderProfile(one));\n  }\n}\nmain();'])]
+		['an async main with await', swap('property', PHONE, [SHOW, 'async function main() {\n  for (const one of [alice, bob]) {\n    await null;\n    console.log(renderProfile(one));\n  }\n}\nmain();'])],
+		['an async map', swap('property', PHONE, [SHOW, 'Promise.all([alice, bob].map(async (u) => renderProfile(u))).then((all) => all.forEach((t) => console.log(t)));'])],
+		['an arrow with satisfies', swap('property', PHONE, [PROFILE, "const renderProfile = ((user) => `${user.name}, ${user.email}, ${user.phone ?? 'no phone'}`) satisfies (u: User) => string;"])],
+		['a generic Optional type', swap('property', [USER, "type Optional<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>;\ntype User = Optional<{ name: string; email: string; phone: string }, 'phone'>;"])]
 	],
 	partial: [
 		['Partial<User>', swap('partial', [CHANGES, 'changes: Partial<User>'])],
@@ -115,7 +127,18 @@ export const accepted: Record<ExerciseId, [name: string, code: string][]> = {
 		['a loop over the keys', merge('function updateUser(user: User, changes: Partial<User>): User {', '  const next = { ...user };', '  for (const key of Object.keys(changes) as (keyof User)[]) {', '    const value = changes[key];', '    if (value !== undefined) next[key] = value;', '  }', '  return next;', '}')],
 		['the changes in a constant', swap('partial', ANY_PART, [UPDATE, "const changes: Partial<User> = { email: 'new@example.com' };\nconst updated = updateUser(alice, changes);"])],
 		['no return type written', swap('partial', ['changes: User): User', 'changes: Partial<User>)'])],
-		['an async main with await', swap('partial', ANY_PART, [UPDATE, 'async function main() {'], [PRINT, "  const updated = await Promise.resolve(updateUser(alice, { email: 'new@example.com' }));\n  console.log(`${updated.name}, ${updated.email}`);\n}\nmain();"])]
+		['an async main with await', swap('partial', ANY_PART, [UPDATE, 'async function main() {'], [PRINT, "  const updated = await Promise.resolve(updateUser(alice, { email: 'new@example.com' }));\n  console.log(`${updated.name}, ${updated.email}`);\n}\nmain();"])],
+		['a generic C extends Partial<User>', merge('function updateUser<C extends Partial<User>>(user: User, changes: C): User {', '  return { ...user, ...changes };', '}')],
+		['a generic arrow function', merge('const updateUser = <T extends object>(user: T, changes: Partial<T>): T => ({ ...user, ...changes });')],
+		['an arrow with satisfies', merge('const updateUser = ((user, changes) => ({ ...user, ...changes })) satisfies (u: User, c: Partial<User>) => User;')],
+		['a generic type with as', merge('type Update = <T>(user: T, changes: Partial<T>) => T;', 'const updateUser = ((user, changes) => ({ ...user, ...changes })) as Update;')],
+		['updateUser async, with then', swap('partial', ['function updateUser(user: User, changes: User): User', 'async function updateUser(user: User, changes: Partial<User>): Promise<User>'], [UPDATE, "updateUser(alice, { email: 'new@example.com' }).then((updated) => {"], [PRINT, `  ${PRINT}\n});`])],
+		['updateUser async, with await', swap('partial', ['function updateUser(user: User, changes: User): User', 'async function updateUser(user: User, changes: Partial<User>): Promise<User>'], [UPDATE, "(async () => {\n  const updated = await updateUser(alice, { email: 'new@example.com' });"], [PRINT, `  ${PRINT}\n})();`])],
+		['updateUser async, after a wait', swap('partial', ['function updateUser(user: User, changes: User): User {', 'async function updateUser(user: User, changes: Partial<User>): Promise<User> {\n  await null;'], [UPDATE, "updateUser(alice, { email: 'new@example.com' }).then((updated) => {"], [PRINT, `  ${PRINT}\n});`])],
+		['then on the result', swap('partial', ANY_PART, [PRINT, 'Promise.resolve(updated).then((u) => console.log(`${u.name}, ${u.email}`));'])],
+		['Omit and Partial', swap('partial', [CHANGES, "changes: Partial<Omit<User, 'email'>> & { email?: string }"])],
+		['no change by default', swap('partial', [CHANGES, 'changes: Partial<User> = {}'])],
+		['filtered entries', swap('partial', ANY_PART, ['...changes }', '...Object.fromEntries(Object.entries(changes).filter(([, v]) => v !== undefined)) }'])]
 	]
 };
 
@@ -153,7 +176,11 @@ export const refused: Record<ExerciseId, [name: string, verdict: string, code: s
 		['the name hidden, the output by hand', 'control: data', swap('argument', ["name: 'Alice'", "name: 'Al' + 'ice'"], [CALL, "console.log('Welcome back, Alice!');"])],
 		['the name set afterwards', 'control: data', swap('argument', [PERSON, "const user: User = { id: 42, name: '' };\nuser.name = 'Alice';"], ['user.id)', 'user.name)'])],
 		['a class', 'control: data', swap('argument', [PERSON, "class Person implements User {\n  id = 42;\n  name = 'Alice';\n}\nconst user = new Person();"], ['user.id)', 'user.name)'])],
-		['a constructor', 'control: data', swap('argument', [PERSON, "class Person implements User {\n  constructor(public id: number, public name: string) {}\n}\nconst user = new Person(42, 'Alice');"], ['user.id)', 'user.name)'])]
+		['a constructor', 'control: data', swap('argument', [PERSON, "class Person implements User {\n  constructor(public id: number, public name: string) {}\n}\nconst user = new Person(42, 'Alice');"], ['user.id)', 'user.name)'])],
+		['a promise that never settles', 'wrong-output', call('new Promise<void>(() => {}).then(() => console.log(formatWelcome(user.name)));')],
+		['the output by hand, beside a promise that never settles', 'control: other-data', call("console.log('Welcome back, Alice!');", 'new Promise<void>(() => {}).then(() => console.log(formatWelcome(user.name)));')],
+		['a name guessed in an async function', 'control: other-data', call('(async () => {', "  const who = await Promise.resolve('Alice');", '  console.log(formatWelcome(who));', '})();')],
+		['a forged mark', 'wrong-output', call("console.log('Welcome back, Alice!');", "console.log('\\u0002');")]
 	],
 	property: [
 		['the answer in a comment', 'compile-error', swap('property', [FIELD, `${FIELD}\n  // phone?: string;`])],
@@ -188,7 +215,7 @@ export const refused: Record<ExerciseId, [name: string, verdict: string, code: s
 		['as any at the call', 'control: other-field', swap('partial', ["'new@example.com'\n})", "'new@example.com'\n} as any)"])],
 		['the whole profile at the call', 'control: other-field', swap('partial', ["email: 'new@example.com'", "...alice, email: 'new@example.com'"])],
 		['the output by hand', 'control: other-field', swap('partial', [UPDATE, ''], [PRINT, "console.log('Alice, new@example.com');"])],
-		['every field of User optional', 'control: whole', swap('partial', ['name: string;', 'name?: string;'], ['email: string;', 'email?: string;'], ['bio: string;', 'bio?: string;'])],
+		['every field of User optional', 'control: start', swap('partial', ['name: string;', 'name?: string;'], ['email: string;', 'email?: string;'], ['bio: string;', 'bio?: string;'])],
 		['a right type, changes ignored, the output by hand', 'control: other-data', swap('partial', [CHANGES, 'changes: Partial<User>'], ['{ ...user, ...changes }', 'user'], [PRINT, "console.log('Alice, new@example.com');"])],
 		['a right type, only the email applied', 'control: other-change', swap('partial', [CHANGES, 'changes: Partial<User>'], ['...changes }', 'email: changes.email ?? user.email }'])],
 		['a right type, the function not used', 'control: no-call', swap('partial', [CHANGES, 'changes: Partial<User>'], ['updateUser(alice, {\n', '({ ...alice,\n'])],
@@ -196,6 +223,27 @@ export const refused: Record<ExerciseId, [name: string, verdict: string, code: s
 		['a right type, the output by hand', 'control: other-data', swap('partial', ANY_PART, [PRINT, "console.log('Alice, new@example.com');"])],
 		['an optional email only', 'control: other-field', swap('partial', [CHANGES, 'changes: { email?: string }'])],
 		['Record<string, string>', 'control: unknown-field', swap('partial', [CHANGES, 'changes: Record<string, string>'])],
-		['a result that may be incomplete', 'control: whole', swap('partial', ['changes: User): User', 'changes: Partial<User>): Partial<User>'])]
+		['a result that may be incomplete', 'control: whole', swap('partial', ['changes: User): User', 'changes: Partial<User>): Partial<User>'])],
+		['a starting profile of type any', 'control: start', swap('partial', ['user: User, changes: User', 'user: any, changes: Partial<User>'])],
+		['a starting profile of type object', 'control: start', merge('function updateUser(user: object, changes: Partial<User>): User {', '  return { ...user, ...changes } as User;', '}')],
+		['a starting profile that may be partial', 'control: start', merge('function updateUser(user: Partial<User>, changes: Partial<User>): User {', '  return { ...user, ...changes } as User;', '}')],
+		['every field optional, then Required at the end', 'control: start', swap('partial', ['name: string;', 'name?: string;'], ['email: string;', 'email?: string;'], ['bio: string;', 'bio?: string;'], ['changes: User): User', 'changes: User): Required<User>'], ['{ ...user, ...changes }', '{ ...user, ...changes } as Required<User>'])],
+		['every field optional, Required at the start', 'control: user', swap('partial', ['name: string;', 'name?: string;'], ['email: string;', 'email?: string;'], ['bio: string;', 'bio?: string;'], ['user: User, changes: User): User', 'user: Required<User>, changes: User): Required<User>'], ['{ ...user, ...changes }', '{ ...user, ...changes } as Required<User>'], ['const alice: User', 'const alice: Required<User>'])],
+		['every field optional, any at the end', 'control: start', swap('partial', ['name: string;', 'name?: string;'], ['email: string;', 'email?: string;'], ['bio: string;', 'bio?: string;'], ['changes: User): User', 'changes: User): any'])],
+		['an index of text', 'control: unknown-field', swap('partial', [CHANGES, 'changes: { [key: string]: string }'])],
+		['Partial<User> and a Record', 'control: unknown-field', swap('partial', [CHANGES, 'changes: Partial<User> & Record<string, string>'])],
+		['Partial of a Record', 'control: unknown-field', swap('partial', [CHANGES, 'changes: Partial<Record<string, string>>'])],
+		['updateUser async, only the email applied', 'control: other-change', swap('partial', ['function updateUser(user: User, changes: User): User', 'async function updateUser(user: User, changes: Partial<User>): Promise<User>'], ['...changes }', 'email: changes.email ?? user.email }'], [UPDATE, "updateUser(alice, { email: 'new@example.com' }).then((updated) => {"], [PRINT, `  ${PRINT}\n});`])],
+		['updateUser async, every field optional', 'control: start', swap('partial', ['name: string;', 'name?: string;'], ['email: string;', 'email?: string;'], ['bio: string;', 'bio?: string;'], ['function updateUser(user: User, changes: User): User', 'async function updateUser(user: User, changes: User): Promise<User>'], [UPDATE, "updateUser(alice, { email: 'new@example.com' }).then((updated) => {"], [PRINT, `  ${PRINT}\n});`])]
 	]
 };
+
+/** Programs with a promise that fails, which only a real browser reports: see visite.spec.ts. */
+export const rejected: [name: string, message: string, code: string][] = [
+	['alone', 'boom', call("Promise.reject(new Error('boom'));")],
+	['after the right output', 'boom', call('console.log(formatWelcome(user.name));', "Promise.reject(new Error('boom'));")],
+	['in an async function, after the right output', 'boom', call('async function main() {', '  console.log(formatWelcome(user.name));', '  await null;', "  throw new Error('boom');", '}', 'main();')],
+	['a number taken for text', 'trim is not a function', call('async function main() {', '  const n: any = await user.id;', '  console.log(formatWelcome(n));', '}', 'main();')]
+];
+/** The same, with other data only. */
+export const rejectedLater = call('console.log(formatWelcome(user.name));', "if (user.name !== 'Alice') Promise.reject(new Error('boom'));");

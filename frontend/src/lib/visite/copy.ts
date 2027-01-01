@@ -255,7 +255,10 @@ const en: TourCopy = {
 				whole:
 					'After the update, a name, an email address or a bio may now be missing. `User` must keep all its fields: relax `changes` only.',
 				'unknown-field':
-					'`nmae` passes too, despite the typo. The function must accept the fields of `User` and nothing else.',
+					'A call with a typo in the name of a field passes too. The function must accept the fields of `User` and nothing else.',
+				start:
+					'The function also accepts an incomplete starting profile. `User` must keep all its fields: relax `changes` only.',
+				user: '`User` now accepts an incomplete profile. It must keep all its fields: relax `changes` only.',
 				'other-change':
 					'The email changes, but `updateUser` loses a change of name or bio. Every field received must be applied.'
 			}
@@ -394,7 +397,10 @@ const fr: TourCopy = {
 				whole:
 					"Après la mise à jour, le nom, l'e-mail ou la bio peut maintenant manquer. `User` doit garder tous ses champs : n'assouplissez que `changes`.",
 				'unknown-field':
-					'`nmae` passe aussi, malgré la faute. La fonction ne doit accepter que les champs de `User`.',
+					"Un appel avec une faute dans le nom d'un champ passe aussi. La fonction ne doit accepter que les champs de `User`.",
+				start:
+					"La fonction accepte aussi un profil de départ incomplet. `User` doit garder tous ses champs : n'assouplissez que `changes`.",
+				user: "`User` accepte maintenant un profil incomplet. Il doit garder tous ses champs : n'assouplissez que `changes`.",
 				'other-change':
 					"L'e-mail change, mais `updateUser` perd un changement de nom ou de bio. Chaque champ reçu doit être appliqué."
 			}

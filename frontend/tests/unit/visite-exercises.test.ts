@@ -1,4 +1,4 @@
-import { runInNewContext } from 'node:vm';
+import { createContext, runInContext, runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createChecker, type Checker } from '$lib/visite/checker';
@@ -37,13 +37,20 @@ function execute(js: string): Execution {
 			if (m.type === 'output') output += m.text;
 			if (m.type === 'error') error = m.message;
 		},
-		addEventListener() {},
-		setTimeout: (callback: () => void) => tasks.push(callback)
+		addEventListener: (_type: string, listener: (event: object) => void) => (report = listener),
+		setTimeout: (callback: () => void) => tasks.push(callback),
+		// The witness of program-prelude.js. Real failures are tried in browsers: visite.spec.ts.
+		Promise: { reject: (reason: object) => tasks.push(() => report({ reason, preventDefault() {} })) }
 	};
 	const tasks: (() => void)[] = [];
-	// As in a browser: pending promises first, then the tasks.
-	runInNewContext(programScript(js, MAX_OUTPUT), { self }, { timeout: 1000, microtaskMode: 'afterEvaluate' });
-	for (const task of tasks) task();
+	let report: (event: object) => void = () => {};
+	// As in a browser: one task at a time, and every pending promise after each.
+	const page = createContext({ self, task: () => {} }, { microtaskMode: 'afterEvaluate' });
+	runInContext(programScript(js, MAX_OUTPUT), page, { timeout: 1000 });
+	for (const task of tasks) {
+		page.task = task;
+		runInContext('task()', page, { timeout: 1000 });
+	}
 	return error
 		? { status: 'runtime-error', output, message: error }
 		: { status: 'done', output };
@@ -129,7 +136,7 @@ describe('a program that never ends', () => {
 		const { js, errors } = checker.check(code);
 		expect(errors).toEqual([]);
 		const seen: string[] = [];
-		const self = { postMessage: (m: { type: string }) => seen.push(m.type), addEventListener() {}, setTimeout() {} };
+		const self = { postMessage: (m: { type: string }) => seen.push(m.type), addEventListener() {}, setTimeout() {}, Promise };
 		runInNewContext(programScript(js, 100, 50), { self }, { timeout: 1500 });
 		expect(seen[0]).toBe('timeout');
 	});
@@ -138,7 +145,7 @@ describe('a program that never ends', () => {
 		expect(checker.check(EXERCISES[2].solution, EXERCISES[2]).replay).toContain('__tick()');
 		const { js } = checker.check('let n = 0; for (let i = 0; i < 5; i++) if (i % 2) n += i; else continue; console.log(n);');
 		let text = '';
-		const self = { postMessage: (m: { text?: string }) => (text += m.text ?? ''), addEventListener() {}, setTimeout() {} };
+		const self = { postMessage: (m: { text?: string }) => (text += m.text ?? ''), addEventListener() {}, setTimeout() {}, Promise };
 		runInNewContext(programScript(js, 100), { self });
 		expect(text).toBe('4\n');
 	});
@@ -148,7 +155,7 @@ describe('program output', () => {
 	it('stops at the limit', () => {
 		const { js } = checker.check(`while (true) console.log('0123456789');`);
 		const seen: { type: string; text?: string }[] = [];
-		const self = { postMessage: (m: never) => seen.push(m), addEventListener() {}, setTimeout() {} };
+		const self = { postMessage: (m: never) => seen.push(m), addEventListener() {}, setTimeout() {}, Promise };
 		runInNewContext(programScript(js, 100), { self }, { timeout: 1000 });
 		expect(seen.filter((m) => m.type === 'output').map((m) => m.text).join('')).toHaveLength(100);
 		expect(seen.filter((m) => m.type === 'limit')).toHaveLength(1);
@@ -157,7 +164,7 @@ describe('program output', () => {
 	it('prints objects in a readable way', () => {
 		const { js } = checker.check(`console.log({ a: [1, 'b'] }, undefined, null, 3);`);
 		let text = '';
-		const self = { postMessage: (m: { text?: string }) => (text += m.text ?? ''), addEventListener() {}, setTimeout() {} };
+		const self = { postMessage: (m: { text?: string }) => (text += m.text ?? ''), addEventListener() {}, setTimeout() {}, Promise };
 		runInNewContext(programScript(js, 100), { self });
 		expect(text).toBe('{"a":[1,"b"]} undefined null 3\n');
 	});

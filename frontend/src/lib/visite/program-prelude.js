@@ -1,6 +1,7 @@
 (function (/** @type {Function} */ program, /** @type {number} */ limit, /** @type {number} */ time) {
 	const post = self.postMessage.bind(self);
 	const later = self.setTimeout.bind(self);
+	const reject = self.Promise.reject.bind(self.Promise);
 	const now = Date.now;
 	const end = now() + time;
 	let left = limit;
@@ -43,7 +44,34 @@
 		post({ type: 'error', message: message.slice(0, 500) });
 	}
 
-	self.addEventListener('unhandledrejection', (event) => fail(event.reason));
+	/** @type {{ reason: object, next: Function } | null} */
+	let witness = null;
+	self.addEventListener('unhandledrejection', (event) => {
+		event.preventDefault();
+		if (event.reason !== witness?.reason) return fail(event.reason);
+		witness?.next();
+	});
+
+	/**
+	 * Goes on once every failed promise has been reported. Chromium and Firefox report them after the
+	 * next task, WebKit before; but always in order. So one more promise is made to fail, as a witness.
+	 * @param {Function} step
+	 */
+	function whenReported(step) {
+		later(() => {
+			let gone = false;
+			const next = () => {
+				if (gone) return;
+				gone = true;
+				step();
+			};
+			witness = { reason: {}, next };
+			reject(witness.reason);
+			// Only for a browser that would not report it.
+			later(next, 200);
+		}, 0);
+	}
+
 	/** @type {{ __probe?: Function }} */
 	const exported = {};
 	try {
@@ -51,13 +79,13 @@
 	} catch (error) {
 		fail(error);
 	}
-	// Runs once no promise is left to settle.
-	later(() => {
+	// No promise is left to settle by then.
+	whenReported(() => {
 		try {
 			exported.__probe?.();
 		} catch (error) {
 			fail(error);
 		}
-		post({ type: 'done' });
-	}, 0);
+		whenReported(() => post({ type: 'done' }));
+	});
 })

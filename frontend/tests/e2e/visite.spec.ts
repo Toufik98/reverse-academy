@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { controlText, COPY } from '../../src/lib/visite/copy';
 import { EXERCISES, FIRST_ERROR, type ExerciseId } from '../../src/lib/visite/exercises';
-import { accepted, refused } from '../visite-answers';
+import { accepted, refused, rejected, rejectedLater } from '../visite-answers';
 
 const other: Record<ExerciseId, [string, string]> = {
 	argument: ['user.id)', 'String(user.id))'],
@@ -146,6 +146,30 @@ test('a program that never ends is stopped, and the page stays usable', async ({
 		`type Loop<T extends unknown[]> = T['length'] extends 900 ? T : Loop<[...T, 0]>;\n` +
 			`type Many<T> = { [K in keyof T]: Loop<[T[K]]> };\nconst a: Many<Loop<[]>> = 1;`
 	);
+	await v.try(EXERCISES[0].solution);
+	await expect(v.heading).toHaveText(t.repaired);
+});
+
+test('a promise that fails is shown, and is not a repair', async ({ page }) => {
+	const { t, ...v } = tour(page);
+	await v.open();
+	for (const [name, message, code] of rejected) {
+		await v.try(code);
+		await expect(v.heading, name).toHaveText(t.stopped);
+		await expect(v.report, name).toContainText(new RegExp(`Error: .*${message}`));
+	}
+	await v.try(rejectedLater);
+	await expect(v.heading).toHaveText(t.notYet);
+	await expect(v.report).toContainText('Error: boom');
+	await v.try(EXERCISES[0].solution);
+	await expect(v.heading).toHaveText(t.repaired);
+});
+
+test('a program is loaded even when the browser is slow to read it', async ({ page }) => {
+	// In WebKit, intercepting requests delays the reading of the address given to a worker.
+	await page.route(/nothing-like-this/, (route) => route.continue());
+	const { t, ...v } = tour(page);
+	await v.open();
 	await v.try(EXERCISES[0].solution);
 	await expect(v.heading).toHaveText(t.repaired);
 });

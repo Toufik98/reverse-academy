@@ -39,7 +39,10 @@ export function judge(exercise: Exercise, result: RunResult): Verdict {
 	const refusal = (control: string): Verdict => ({ kind: 'control', control, output });
 	for (const control of exercise.controls) {
 		const errors = result.controls.find((c) => c.id === control.id)?.errors ?? [];
-		if (errors.some((code) => UNKNOWN_NAME.includes(code))) return refusal('renamed');
+		// Only where the code must compile: elsewhere, an unknown name is a refusal like another.
+		if (control.expect === 'accepted' && errors.some((code) => UNKNOWN_NAME.includes(code))) {
+			return refusal('renamed');
+		}
 		const compiled = errors.length === 0;
 		if (compiled !== (control.expect === 'accepted')) {
 			return refusal(control.id);
@@ -47,8 +50,14 @@ export function judge(exercise: Exercise, result: RunResult): Verdict {
 	}
 
 	if (!result.replay) return refusal('data');
-	const [main, probe = ''] = result.replay.output.split(`${PROBE}\n`);
+	const { replay } = result;
+	const [main, probe] = replay.output.split(`${PROBE}\n`);
 	const again = { output: main.replaceAll(`${CALLED}\n`, ''), expected: exercise.replay.outputs[variant] };
+	if (probe === undefined) {
+		// Stopped before the end of the program itself.
+		if (replay.status === 'runtime-error') again.output += replay.message;
+		return { kind: 'control', control: 'other-data', output, again };
+	}
 	if (again.output.trim() !== again.expected) return { kind: 'control', control: 'other-data', output, again };
 	if (!main.includes(CALLED)) return refusal('no-call');
 	if (probe.replaceAll(`${CALLED}\n`, '').trim() !== (exercise.replay.probe?.output ?? '')) {
