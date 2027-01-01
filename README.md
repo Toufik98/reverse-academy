@@ -25,7 +25,7 @@ Try it: [guided tour in English](https://tferhat.com/projects/reverse-academy/en
   | Build a REST API, Backward | `problem-first` | intermediate | 16 | 60 min |
 
 - There are no accounts, no saved progress on a server and no achievements. The API has code for them; the site does not use it.
-- `/explore` and `/learn` lead to the tour, with or without a language in the address. The components and engine of the full paths (`lib/components/learning`, `lib/engine`, `lib/workers`) are in the repository, unused by any public page.
+- `/explore` and `/learn` lead to the tour, with or without a language in the address. The components and engine of the full paths (`lib/components/learning`, `lib/engine`) are in the repository, unused by any public page. Nothing there runs code: only the tour does.
 
 ## How the tour runs code
 
