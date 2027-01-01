@@ -9,7 +9,6 @@ target/
 *.log
 .DS_Store
 .turso/
-piston-packages/
 local.db
 *.db
 *.db-shm

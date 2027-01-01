@@ -34,14 +34,13 @@ Your mandate:
 | **Backend framework** | Axum 0.7 (Rust) | Async, type-safe |
 | **ORM / DB client** | `libsql-client` | Native Turso support |
 | **API auth** | JWT tokens issued to Lucia sessions | Stateless API auth |
-| **API validation** | `serde` + `validator` | Request validation |
+| **API validation** | `serde` | Request validation |
 | **API docs** | `utoipa` (OpenAPI/Swagger) | Auto-generated |
 | **Logging** | `tracing` + `tracing-subscriber` | Structured JSON |
 | **Rate limiting** | Tower middleware | Per-route |
-| **HTTP client** | `reqwest` | Piston communication |
 | **Email** | Resend API or `lettre` (SMTP) | Password reset, verification |
 | **Database** | Turso (libSQL) — cloud or local `sqld` | SQLite-compatible |
-| **Code execution** | Hybrid: browser WASM (Tier 1) + Piston Docker sidecar (Tier 2) | See Section 7 |
+| **Code execution** | In the browser only: the guided tour compiles and runs TypeScript | See Section 7 |
 | **Error tracking** | Sentry | Frontend + backend |
 | **Deployment** | Docker self-hosted + Nginx reverse proxy | See docker-compose |
 
@@ -63,8 +62,7 @@ reverse-academy/
 ├── nginx/
 │   └── nginx.conf
 ├── scripts/
-│   ├── validate-content.ts
-│   └── setup-piston-languages.sh
+│   └── validate-content.ts
 │
 ├── frontend/                        # SvelteKit app
 │   ├── package.json
@@ -81,8 +79,7 @@ reverse-academy/
 │   ├── static/
 │   │   ├── robots.txt
 │   │   ├── og-image.png
-│   │   ├── favicon.svg
-│   │   └── pyodide/
+│   │   └── favicon.svg
 │   └── src/
 │       ├── app.html
 │       ├── app.css
@@ -108,15 +105,11 @@ reverse-academy/
 │       │   │   ├── settings.ts
 │       │   │   └── theme.ts
 │       │   ├── engine/
-│       │   │   ├── execution-router.ts
 │       │   │   ├── tutor-rules.ts
 │       │   │   ├── tutor-messages.ts
 │       │   │   ├── step-validator.ts
 │       │   │   ├── xp-calculator.ts
 │       │   │   └── content-loader.ts
-│       │   ├── workers/
-│       │   │   ├── js-executor.worker.ts
-│       │   │   └── python-executor.ts
 │       │   ├── components/
 │       │   │   ├── learning/
 │       │   │   ├── tutor/
@@ -275,10 +268,6 @@ Auth:
 
 Health:
   GET    /api/v1/health
-  GET    /api/v1/health/piston
-
-Code Execution:
-  POST   /api/v1/execute           # Tier 2 languages only (Rust, Go, C++, Java)
 
 Progress:
   GET    /api/v1/progress/:userId
@@ -305,7 +294,7 @@ Users:
 ### Rust Code Style
 - All route handlers are `async fn` returning `Result<Json<T>, AppError>`
 - Use `#[derive(Deserialize)]` for request bodies, `#[derive(Serialize)]` for responses
-- Validate with `validator` crate, return 400 with structured error on failure
+- Validate with `serde` types, return a structured error on failure
 - Use `State(state): State<AppState>` for shared app state (DB pool, HTTP client, config)
 - Structured error type `AppError` with `impl IntoResponse`
 - All handlers annotated with `utoipa` macros for auto-generated OpenAPI docs
@@ -314,7 +303,6 @@ Users:
 ### Rate Limiting (Tower middleware)
 | Endpoint | Limit | Window |
 |----------|-------|--------|
-| `POST /execute` | 20/min/user | Code execution is expensive |
 | `POST /auth/*` | 5/min/IP | Brute force prevention |
 | `POST /progress/*` | 60/min/user | Normal usage |
 | `GET /*` | 200/min/user | General reads |
@@ -595,28 +583,10 @@ Rules:
 
 ## 7. Code Execution Engine
 
-### Routing Logic
-```
-Browser WASM (Tier 1): JavaScript, TypeScript, Python, SQL → zero latency, works offline
-Backend Piston (Tier 2): Rust, Go, C++, Java → POST /api/v1/execute → Piston sidecar
-```
-
-- `execution-router.ts` decides tier based on language
-- Same UI regardless of execution tier
-- ExecutionResult: `{ success, output, error, executionTimeMs?, tier }`
-
-### Browser Tier
-- **JS**: Web Worker with overridden `console.log`, no DOM/fetch access
-- **TS**: TypeScript WASM compiler → JS → Web Worker
-- **Python**: Pyodide (lazy-loaded ~11MB on first Python challenge)
-- **SQL**: sql.js (SQLite WASM, ~1.5MB)
-- All have 5s timeout with Worker termination
-
-### Backend Tier
-- Piston Docker sidecar at port 2000
-- Forward to `POST {PISTON_URL}/api/v2/execute`
-- Limits: 5s run timeout, 10s compile timeout, 256MB memory
-- nsjail isolation (syscall filter, no network)
+- Only the guided tour runs code: TypeScript, in `frontend/src/lib/visite` (see `README.md`)
+- It is compiled and run in Web Workers, inside an `<iframe sandbox="allow-scripts">` without network or storage
+- A program is stopped after 2 seconds or 10,000 printed characters
+- The API runs no code. Do not add a code runner (Piston, Pyodide, sql.js) without a new decision
 
 ### Validation Flow
 ```
@@ -748,16 +718,13 @@ These are **non-negotiable**:
 ## 14. Error Handling
 
 - `+error.svelte` at root and `[lang]/` level (status-aware)
-- `CodeSandbox`: execution errors inline (red border + stderr), editor stays editable
 - `TheoryRevealer`: load failure → retry button + placeholder
 - `TutorAgent`: fails silently (enhancement, not critical)
 - API calls: toast + auto-retry (3 attempts, exponential backoff)
-- Tier 2 execution failure: fallback message suggesting browser-supported language
 
 ### Loading States
 - All skeletons: `--surface-2` bg, shimmer 1.5s ease-in-out, NO pulsing
 - `ProblemPresenter`: 3 text lines + code block skeleton
-- `CodeSandbox`: gray block with line-number column
 - `TheoryRevealer`: collapsed (no skeleton — hidden until triggered)
 - `PathCard`: rectangle + 2 text skeletons + badge placeholder
 
@@ -778,12 +745,10 @@ These are **non-negotiable**:
 | CSS | 15 KB |
 | Fonts (3 families) | 120 KB |
 | CodeMirror (lazy) | 45 KB |
-| Pyodide (lazy) | 11 MB |
 | TS compiler (lazy) | 3 MB |
 
 - Fonts: `font-display: swap`, preloaded in `app.html`, `size-adjust` on fallback
 - CodeMirror: prefetch on path overview, load on challenge step
-- Pyodide: load on first Python challenge only, cached by Service Worker
 
 ---
 
@@ -820,10 +785,10 @@ These are **non-negotiable**:
 ## 18. Testing Strategy
 
 ### Unit (Vitest + cargo test)
-- XP calculator, step validator, tutor rules, execution router, content loader, auth, rate limiter
+- XP calculator, step validator, tutor rules, content loader, auth, rate limiter
 
 ### Component (Svelte Testing Library + Vitest)
-- CodeSandbox, TheoryRevealer, XPBar, LanguageSwitcher, OnboardingFlow
+- TheoryRevealer, XPBar, LanguageSwitcher, OnboardingFlow
 
 ### E2E (Playwright)
 - Guest demo flow, registration + onboarding, full learning path, code execution, i18n switch, auth flows
@@ -881,7 +846,6 @@ Also runs in CI and as a pre-build hook.
 |---------|-------|------|
 | frontend | node:20-alpine + adapter-node | 3000 |
 | api | Multi-stage Rust → debian:slim | 8080 |
-| piston | ghcr.io/engineer-man/piston:latest | 2000 |
 | nginx | nginx:alpine | 80/443 |
 | turso | Turso cloud (no container) or local sqld | 8081 |
 
@@ -891,10 +855,10 @@ X-Content-Type-Options: nosniff
 X-Frame-Options: DENY
 X-XSS-Protection: 1; mode=block
 Referrer-Policy: strict-origin-when-cross-origin
-Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline';
+Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; worker-src blob:; style-src 'self' 'unsafe-inline';
 ```
 
-`wasm-unsafe-eval` is required for Pyodide and sql.js.
+`'unsafe-inline'` lets SvelteKit start the page, and `blob:` lets the guided tour start its workers. Nothing needs `wasm-unsafe-eval`.
 
 ---
 
