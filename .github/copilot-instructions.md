@@ -855,10 +855,9 @@ X-Content-Type-Options: nosniff
 X-Frame-Options: DENY
 X-XSS-Protection: 1; mode=block
 Referrer-Policy: strict-origin-when-cross-origin
-Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; worker-src blob:; style-src 'self' 'unsafe-inline';
 ```
 
-`'unsafe-inline'` lets SvelteKit start the page, and `blob:` lets the guided tour start its workers. Nothing needs `wasm-unsafe-eval`.
+The Content-Security-Policy is not set here: the site sends its own, with a nonce for each response (`kit.csp` in `frontend/svelte.config.js`).
 
 ---
 

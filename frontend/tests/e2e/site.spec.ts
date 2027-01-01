@@ -149,6 +149,36 @@ test('an unknown address without a language is explained in both, with a way hom
 	await expect(page).toHaveURL(`${baseURL}fr`);
 });
 
+test('every page sends the same policy with a new nonce, and respects it', async ({ page, request }) => {
+	const policy = async (path: string) =>
+		(await request.get(path)).headers()['content-security-policy'] ?? `none for ${path}`;
+	const nonce = /'nonce-([^']+)'/;
+	const first = await policy('fr');
+	const seen = new Set([nonce.exec(first)?.[1]]);
+	const paths = ['fr', 'en/visite', 'fr/learn/sql-query-detective', 'fr/auth/register', 'fr/admin', 'fr/nowhere', 'nowhere'];
+	for (const path of paths) {
+		const sent = await policy(path);
+		expect([path, sent.replace(nonce, '')]).toEqual([path, first.replace(nonce, '')]);
+		seen.add(nonce.exec(sent)?.[1]);
+	}
+	expect(seen.size).toBe(paths.length + 1);
+	for (const directive of ["object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'"]) {
+		expect(first).toContain(directive);
+	}
+
+	const blocked: string[] = [];
+	page.on('console', (message) => {
+		if (/content.security.policy/i.test(message.text())) blocked.push(message.text());
+	});
+	await page.addInitScript(() => localStorage.setItem('ra:theme', 'light'));
+	for (const path of paths) {
+		await page.goto(path);
+		await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+		await page.waitForLoadState('networkidle');
+	}
+	expect(blocked).toEqual([]);
+});
+
 test('the name of the logo says what is seen', async ({ page }) => {
 	for (const [width, seen] of [[360, 'RA'], [1440, 'RA Reverse Academy']] as const) {
 		await page.setViewportSize({ width, height: 800 });
