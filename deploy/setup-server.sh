@@ -2,7 +2,7 @@
 # --------------------------------------------------
 # setup-server.sh — First-time server setup
 # Run ON the server. Sets up Docker, GHCR auth,
-# configures Piston, and starts containers.
+# and starts containers.
 #
 # Prerequisites:
 #   - GitHub PAT with read:packages scope (stored in CR_PAT env or prompted)
@@ -91,11 +91,6 @@ echo ""
 echo "[6/6] Starting deployment..."
 cd "$APP_DIR"
 bash deploy/deploy.sh
-
-# -- Post-setup: Install Piston languages -----------
-echo ""
-echo "Setting up Piston code execution languages..."
-bash deploy/setup-piston-languages.sh || echo "  ⚠ Piston language setup skipped (run manually later)"
 
 echo ""
 echo "==============================================="
