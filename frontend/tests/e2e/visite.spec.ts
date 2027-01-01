@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { controlText, COPY } from '../../src/lib/visite/copy';
@@ -176,6 +177,31 @@ test('a right program leaves no error in the console', async ({ page }) => {
 	await v.try(EXERCISES[0].solution);
 	await expect(v.heading).toHaveText(t.repaired);
 	expect(errors).toEqual([]);
+});
+
+test('the tour works under the content security policy of nginx.conf', async ({ page, baseURL }) => {
+	const conf = readFileSync(new URL('../../../nginx/nginx.conf', import.meta.url), 'utf8');
+	const policy = /add_header Content-Security-Policy "([^"]+)"/.exec(conf)![1];
+	await page.route(`${baseURL}en/visite`, async (route) => {
+		const response = await route.fetch();
+		await route.fulfill({
+			response,
+			headers: { ...response.headers(), 'content-security-policy': policy }
+		});
+	});
+	const blocked: string[] = [];
+	page.on('console', (message) => {
+		if (/content.security.policy/i.test(message.text())) blocked.push(message.text());
+	});
+	const { t, ...v } = tour(page);
+	const response = await v.open();
+	expect(response?.headers()['content-security-policy']).toBe(policy);
+	await expect(v.run).toBeEnabled();
+	await v.try(EXERCISES[0].solution);
+	await expect(v.heading).toHaveText(t.repaired);
+	expect(blocked).toEqual([]);
+	// Nothing here needs it: a program is a script of its own, never a text to evaluate.
+	expect(policy).not.toContain('eval');
 });
 
 test('a program is loaded even when the browser is slow to read it', async ({ page }) => {
