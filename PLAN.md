@@ -48,12 +48,11 @@ The learner is **always motivated** because every piece of theory is introduced 
 | **Language** | Rust | Performance, safety, excellent for long-running services |
 | **ORM** | libSQL client (`libsql-client`) | Native Turso support |
 | **Auth** | JWT tokens issued to Lucia sessions | Stateless API auth |
-| **Validation** | `serde` + `validator` | Request validation |
+| **Validation** | `serde` | Request validation |
 | **API style** | REST + JSON | Simple, well-understood |
 | **Docs** | `utoipa` (OpenAPI/Swagger) | Auto-generated API docs |
 | **Logging** | `tracing` + `tracing-subscriber` | Structured JSON logs |
 | **Rate limiting** | Tower rate-limiting middleware | Per-route request throttling |
-| **HTTP client** | `reqwest` | Piston sidecar communication |
 | **Email** | Resend API or `lettre` (SMTP) | Password reset, email verification |
 
 ### Database — Turso (libSQL)
@@ -445,6 +444,8 @@ const tutorMessages = {
 
 ## 5. Code Execution Engine
 
+> **Status, January 2027.** The executors described in this section are not in the repository. Piston, the `/execute` route, Pyodide, sql.js, `execution-router.ts` and the workers were removed: nothing used them. Today only the guided tour runs code: TypeScript, in the browser, in `frontend/src/lib/visite` (see `README.md`). The API runs no code. The design below is kept as the original intention.
+
 ### Strategy: Hybrid (Browser WASM + Self-Hosted Backend Executor)
 
 Code execution is split into two tiers based on language capability. The learner experiences the same UI regardless of which tier handles execution.
@@ -777,12 +778,11 @@ Learner writes code
 │  │  └────┬─────────────────────────────────────────┘  │  │
 │  │       │                                            │  │
 │  │  ┌────▼─────────────────────────────────────────┐  │  │
-│  │  │  WASM Execution (Tier 1)                     │  │  │
-│  │  │  JS/TS: Web Worker | Python: Pyodide         │  │  │
-│  │  │  SQL: sql.js                                 │  │  │
+│  │  │  Code execution                              │  │  │
+│  │  │  Guided tour: TypeScript, sandboxed iframe   │  │  │
 │  │  └──────────────────────────────────────────────┘  │  │
 │  └────────┬───────────────────────────────────────────┘  │
-│           │ fetch API (Tier 2 langs + progress)           │
+│           │ fetch API (progress)                          │
 └───────────┼──────────────────────────────────────────────┘
             │
      ┌──────▼──────────────────────────────────────┐
@@ -792,16 +792,14 @@ Learner writes code
             │                  │
      ┌──────▼──────┐   ┌──────▼──────────────────┐
      │  SvelteKit  │   │     Rust API (Axum)     │
-     │  Node SSR   │   │  /api/execute           │
-     │  Port 3000  │   │  /api/progress          │
-     │             │   │  /api/achievements       │
-     └─────────────┘   └──┬───────────────┬──────┘
-                          │               │
-                   ┌──────▼──────┐ ┌──────▼──────┐
-                   │   Turso DB  │ │   Piston    │
-                   │   (libSQL)  │ │  Code Exec  │
-                   └─────────────┘ │  Port 2000  │
-                                   └─────────────┘
+     │  Node SSR   │   │  /api/progress          │
+     │  Port 3000  │   │  /api/achievements      │
+     └─────────────┘   └──┬──────────────────────┘
+                          │
+                   ┌──────▼──────┐
+                   │   Turso DB  │
+                   │   (libSQL)  │
+                   └─────────────┘
 ```
 
 ---
@@ -1142,7 +1140,6 @@ src/params/
 src/lib/components/
 ├── learning/
 │   ├── ProblemPresenter.svelte     # Shows the problem/scenario
-│   ├── CodeSandbox.svelte          # CodeMirror editor for code challenges
 │   ├── MathSandbox.svelte          # KaTeX + formula input
 │   ├── TheoryRevealer.svelte       # Progressive disclosure of theory
 │   ├── HintDrawer.svelte           # Slide-in hint panel
@@ -1209,10 +1206,6 @@ Auth:
 
 Health:
   GET    /health               -- Service health + DB status
-  GET    /health/piston         -- Piston sidecar health
-
-Code Execution:
-  POST   /execute              -- Execute code via Piston (Tier 2 languages only)
 
 Progress:
   GET    /progress/:userId                    — All progress for user
@@ -1249,7 +1242,6 @@ rust-api/
 │   ├── routes/
 │   │   ├── mod.rs
 │   │   ├── auth.rs                # OAuth, password reset, email verify
-│   │   ├── execute.rs             # POST /execute (Piston proxy)
 │   │   ├── health.rs              # Health check endpoints
 │   │   ├── progress.rs
 │   │   ├── achievements.rs
@@ -1368,7 +1360,7 @@ services:
     ports:
       - "3000:3000"
     environment:
-      - API_URL=http://api:8080
+      - BACKEND_URL=http://api:8080
       - TURSO_URL=${TURSO_URL}
       - TURSO_AUTH_TOKEN=${TURSO_AUTH_TOKEN}
     depends_on:
@@ -1384,25 +1376,7 @@ services:
       - TURSO_URL=${TURSO_URL}
       - TURSO_AUTH_TOKEN=${TURSO_AUTH_TOKEN}
       - JWT_SECRET=${JWT_SECRET}
-      - PISTON_URL=http://piston:2000
       - RUST_LOG=info
-    depends_on:
-      - piston
-
-  piston:
-    image: ghcr.io/engineer-man/piston:latest
-    ports:
-      - "2000:2000"
-    volumes:
-      - piston-packages:/piston/packages
-    tmpfs:
-      - /piston/jobs:exec,size=256M
-    deploy:
-      resources:
-        limits:
-          memory: 1G
-          cpus: '2.0'
-    restart: unless-stopped
 
   nginx:
     image: nginx:alpine
@@ -1415,9 +1389,6 @@ services:
     depends_on:
       - frontend
       - api
-
-volumes:
-  piston-packages:
 ```
 
 ---
@@ -1434,8 +1405,6 @@ reverse-academy/
 │       └── ci.yml                   # Lint, type-check, validate, test, build, E2E
 ├── nginx/
 │   └── nginx.conf
-├── scripts/
-│   └── setup-piston-languages.sh    # Install language runtimes into Piston
 │
 ├── frontend/                        # SvelteKit app
 │   ├── package.json
@@ -1476,15 +1445,11 @@ reverse-academy/
 │       │   │   ├── settings.ts      # User preferences store
 │       │   │   └── theme.ts         # Dark/light mode
 │       │   ├── engine/
-│       │   │   ├── execution-router.ts  # Routes code to browser or backend
 │       │   │   ├── tutor-rules.ts   # Rule definitions
 │       │   │   ├── tutor-messages.ts # Localized tutor messages (en/fr)
 │       │   │   ├── step-validator.ts # Answer validation logic
 │       │   │   ├── xp-calculator.ts # XP formulas
 │       │   │   └── content-loader.ts # Locale-aware path loader
-│       │   ├── workers/
-│       │   │   ├── js-executor.worker.ts   # JS/TS execution in Web Worker
-│       │   │   └── python-executor.ts      # Pyodide lazy-loader + executor
 │       │   ├── components/
 │       │   │   ├── ui/
 │       │   │   │   ├── LanguageSwitcher.svelte  # EN/FR toggle
@@ -1517,23 +1482,19 @@ reverse-academy/
 │       └── routes/                  # (as listed in section 10)
 │
 ├── scripts/
-│   ├── validate-content.ts          # Build-time content validation
-│   └── setup-piston-languages.sh    # Install language runtimes into Piston
+│   └── validate-content.ts          # Build-time content validation
 │
 ├── static/
 │   ├── robots.txt
 │   ├── og-image.png                 # 1200x630 share image
-│   ├── favicon.svg                  # Geometric mark, accent color
-│   └── pyodide/                     # Self-hosted Pyodide WASM files
+│   └── favicon.svg                  # Geometric mark, accent color
 │
 ├── tests/
 │   ├── unit/                        # Vitest unit tests
 │   │   ├── xp-calculator.test.ts
 │   │   ├── tutor-rules.test.ts
-│   │   ├── step-validator.test.ts
-│   │   └── execution-router.test.ts
+│   │   └── step-validator.test.ts
 │   ├── component/                   # Svelte component tests
-│   │   ├── CodeSandbox.test.ts
 │   │   ├── TheoryRevealer.test.ts
 │   │   └── OnboardingFlow.test.ts
 │   └── e2e/                         # Playwright E2E tests
@@ -1697,17 +1658,14 @@ The landing page is the most important page. It must explain the reverse learnin
 
 | Component | Error Behavior |
 |-----------|----------------|
-| `CodeSandbox` | Execution error displayed inline (red border + stderr), editor stays editable |
 | `TheoryRevealer` | Content load failure → retry button + "Content unavailable" placeholder |
 | `TutorAgent` | Fails silently — tutor is enhancement, not critical path |
 | `API calls (progress, achievements)` | Toast notification + auto-retry (3 attempts, exponential backoff) |
-| `Code execution (Tier 2)` | Timeout/failure → "Backend unavailable, try a browser-supported language" fallback |
 
 ### Loading Skeleton Patterns
 
 ```
 ProblemPresenter:   3 text lines (60%/80%/40% width) + code block skeleton
-CodeSandbox:        Gray block with line-number column
 TheoryRevealer:     Collapsed state (no skeleton — it's hidden until triggered)
 PathCard:           Rectangle with 2 text skeletons + badge placeholder
 ExploreGrid:        6 PathCard skeletons in grid
@@ -1718,7 +1676,6 @@ All skeletons: `--surface-2` background, subtle shimmer (1.5s ease-in-out), no p
 ### Offline & Retry
 
 - Service Worker (via SvelteKit): cache static assets + font files
-- Code execution (Tier 1) works fully offline (browser WASM)
 - API failures: show cached data if available, else retry prompt
 - IndexedDB: cache last-loaded path content for offline access
 
@@ -1985,7 +1942,6 @@ ALTER TABLE user_progress ADD COLUMN last_active_at TEXT;
 | CSS (Tailwind purged) | 15 KB | Only used utilities shipped |
 | Fonts (3 families, variable) | 120 KB | Subset to Latin + Latin Extended, woff2 only |
 | CodeMirror (lazy) | 45 KB | Loaded on first code challenge |
-| Pyodide (lazy) | 11 MB | Only loaded on first Python challenge, cached by SW |
 | TypeScript compiler (lazy) | 3 MB | Loaded on first TS challenge |
 
 ### Font Loading Strategy
@@ -2009,7 +1965,6 @@ ALTER TABLE user_progress ADD COLUMN last_active_at TEXT;
 | Resource | Trigger | Preload? |
 |----------|---------|----------|
 | CodeMirror | User navigates to a challenge step | Prefetch on path overview page |
-| Pyodide WASM | First Python challenge opened | No (too large) |
 | KaTeX | First math content encountered | Prefetch if path has math steps |
 | Achievement images | Viewport intersection | Lazy via `loading="lazy"` |
 
@@ -2021,7 +1976,6 @@ ALTER TABLE user_progress ADD COLUMN last_active_at TEXT;
 
 | Endpoint | Limit | Window | Rationale |
 |----------|-------|--------|-----------|
-| `POST /execute` | 20 requests | per minute per user | Code execution is expensive |
 | `POST /auth/*` | 5 requests | per minute per IP | Brute force prevention |
 | `POST /progress/*` | 60 requests | per minute per user | Normal usage ceiling |
 | `GET /*` | 200 requests | per minute per user | General read limit |
@@ -2059,10 +2013,9 @@ add_header X-Content-Type-Options "nosniff" always;
 add_header X-Frame-Options "DENY" always;
 add_header X-XSS-Protection "1; mode=block" always;
 add_header Referrer-Policy "strict-origin-when-cross-origin" always;
-add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline';" always;
 ```
 
-`wasm-unsafe-eval` is required for Pyodide and sql.js WASM execution.
+The Content-Security-Policy is not set here: the site sends its own, with a nonce for each response (`kit.csp` in `frontend/svelte.config.js`).
 
 ---
 
@@ -2165,7 +2118,6 @@ Settings persisted in `user_preferences` table (see Section 17) + localStorage f
 
 ```
 GET /api/v1/health          → { "status": "ok", "version": "0.1.0", "db": "connected" }
-GET /api/v1/health/piston   → { "status": "ok", "languages": ["rust@1.75"] }
 ```
 
 ### Logging (Rust API)
@@ -2347,7 +2299,6 @@ for (const enFile of enFiles) {
 
 | Component | Tests |
 |-----------|-------|
-| `CodeSandbox` | Renders, accepts input, fires execute event, displays results |
 | `TheoryRevealer` | Hidden by default, expands on trigger, renders markdown |
 | `XPBar` | Displays correct percentage, animates on change |
 | `LanguageSwitcher` | Toggles locale, updates URL |
@@ -2391,7 +2342,7 @@ steps:
 | Styling | Tailwind CSS + Melt UI (headless) | shadcn-svelte, Bits UI |
 | Design | Dark editorial, Fraunces + Satoshi + JetBrains Mono | Generic SaaS, light-first |
 | Layout | Adaptive: editorial column + full-width code | Fixed sidebar, single layout |
-| Code Execution | Hybrid: browser WASM + Piston backend | All-backend, all-browser, third-party API |
+| Code Execution | In the browser only (guided tour, TypeScript). The hybrid with a Piston backend was dropped | All-backend, hybrid, third-party API |
 | i18n | Paraglide.js (Inlang) | i18next, sveltekit-i18n |
 | Locales | English + French | Arabic/RTL (deferred to v2) |
 | Content i18n | Localized JSON per locale folder | Single JSON with embedded translations |

@@ -1,3 +1,5 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { controlText, COPY } from '../../src/lib/visite/copy';
@@ -178,6 +180,23 @@ test('a right program leaves no error in the console', async ({ page }) => {
 	expect(errors).toEqual([]);
 });
 
+test('the tour works under the policy that the site sends', async ({ page }) => {
+	const blocked: string[] = [];
+	page.on('console', (message) => {
+		if (/content.security.policy/i.test(message.text())) blocked.push(message.text());
+	});
+	const { t, ...v } = tour(page);
+	const response = await v.open();
+	const policy = response?.headers()['content-security-policy'] ?? '';
+	const scripts = policy.split('; ').find((directive) => directive.startsWith('script-src '));
+	// A nonce for the scripts of the page, a hash for the one of the sandbox, and nothing wider.
+	expect(scripts).toMatch(/^script-src 'self' 'sha256-[\w+/]+=' 'nonce-[\w+/]+={0,2}'$/);
+	await expect(v.run).toBeEnabled();
+	await v.try(EXERCISES[0].solution);
+	await expect(v.heading).toHaveText(t.repaired);
+	expect(blocked).toEqual([]);
+});
+
 test('a program is loaded even when the browser is slow to read it', async ({ page }) => {
 	// In WebKit, intercepting requests delays the reading of the address given to a worker.
 	await page.route(/nothing-like-this/, (route) => route.continue());
@@ -187,23 +206,72 @@ test('a program is loaded even when the browser is slow to read it', async ({ pa
 	await expect(v.heading).toHaveText(t.repaired);
 });
 
+test('a program has no way out to the network, whatever the browser lets through', async ({ page }) => {
+	const reached: string[] = [];
+	const witness = createServer((request, response) => {
+		reached.push(request.url!);
+		response.writeHead(200, { 'content-type': 'text/event-stream', 'access-control-allow-origin': '*' });
+		response.end('data: x\n\n');
+	});
+	await new Promise<void>((done) => witness.listen(0, '127.0.0.1', done));
+	const address = `http://127.0.0.1:${(witness.address() as AddressInfo).port}`;
+	try {
+		const v = tour(page);
+		await v.open();
+		// Firefox applies the policy of the sandbox neither to an EventSource nor to a font of a worker.
+		const ways: [string, string][] = [
+			['events', 'new g.EventSource(url)'],
+			['font', "new g.FontFace('x', 'url(' + url + ')').load().catch(() => {})"],
+			['worker', "new g.Worker(g.URL.createObjectURL(new g.Blob(['new EventSource(\"' + url + '\")'])))"],
+			['inherited', "for (let o = g; o; o = Object.getPrototypeOf(o)) { const C = Object.getOwnPropertyDescriptor(o, 'EventSource')?.value; if (C) new C(url); }"],
+			['this', 'g.setTimeout(function (this: any) { new this.EventSource(url); }, 0)']
+		];
+		for (const [name, way] of ways) {
+			await v.try(`const g = globalThis as any;
+const url = '${address}/${name}';
+try { ${way}; } catch {}
+// Time for a request to leave before the program is over.
+const end = Date.now() + 500;
+while (Date.now() < end);
+console.log('over');`);
+			await expect(v.report).toContainText('over');
+		}
+
+		expect(reached).toEqual([]);
+
+		// Nothing that the browser adds to JavaScript can be found again from what is left.
+		await v.try(`const seen = new Set<unknown>();
+const found = new Set<string>();
+const todo: any[] = [globalThis, console];
+while (todo.length) {
+  const o = todo.pop();
+  if (o === null || !['object', 'function'].includes(typeof o) || seen.has(o)) continue;
+  seen.add(o);
+  if (typeof o === 'function' && /Event|Worker|Socket|Request|Transport|fetch|import|Font|Cache|IDB|Blob|URL|Notif|Navigator|postMessage|Timeout/.test(o.name)) found.add(o.name);
+  todo.push(Object.getPrototypeOf(o));
+  for (const key of Reflect.ownKeys(o)) {
+    const own = Object.getOwnPropertyDescriptor(o, key);
+    todo.push(own?.value, own?.get, own?.set);
+  }
+}
+console.log('walked ' + (seen.size > 500) + ', found [' + [...found] + ']');`);
+		await expect(v.report).toContainText('walked true, found []');
+
+		// The witness does see a request that leaves.
+		await page.goto(`${address}/page`).catch(() => {});
+		expect(reached).toContain('/page');
+	} finally {
+		witness.closeAllConnections();
+		witness.close();
+	}
+});
+
 test('the sandbox reaches neither the network nor the storage', async ({ page, baseURL }) => {
 	const { ...v } = tour(page);
 	await v.open();
 	await v.try(EXERCISES[0].solution);
 
-	// From a program written in the editor.
-	await v.try(`const g = globalThis as any;
-try { g.indexedDB.open('x'); console.log('storage open'); }
-catch (error) { console.log('storage: ' + (error as Error).name); }
-try { g.importScripts('${baseURL}favicon.svg'); console.log('script open'); }
-catch (error) { console.log('script: ' + (error as Error).name); }
-console.log('origin: ' + g.origin);`);
-	await expect(v.report).toContainText('storage: SecurityError');
-	await expect(v.report).toContainText('script: NetworkError');
-	await expect(v.report).toContainText('origin: null');
-
-	// Calls that answer later, from a worker created as the page creates them.
+	// What the frame and its policy close on their own, in a worker that has lost nothing.
 	await page.evaluate(() => caches.open('site'));
 	const outside: string[] = [];
 	page.on('request', (r) => r.url().includes('sandbox-probe') && outside.push(r.url()));
@@ -216,19 +284,23 @@ console.log('origin: ' + g.origin);`);
 						const s = new WebSocket(${JSON.stringify(url.replace(/^http/, 'ws'))});
 						s.onopen = yes; s.onerror = () => no(new Error('refused'));
 					});
+					const named = (f) => { try { f(); return 'open'; } catch (error) { return error.name; } };
 					const settle = (p) => Promise.resolve().then(p).then(() => 'open', () => 'blocked');
 					Promise.all([
 						settle(() => fetch(${JSON.stringify(url)}, { mode: 'no-cors' })),
 						settle(socket),
 						// Safari gives the frame a cache of its own; it must not be the site's.
-						settle(() => caches.has('site').then((seen) => seen || Promise.reject()))
+						settle(() => caches.has('site').then((seen) => seen || Promise.reject())),
+						named(() => indexedDB.open('x')),
+						named(() => importScripts(${JSON.stringify(url)})),
+						origin
 					]).then((all) => postMessage(all));`;
 				const worker = new Worker(URL.createObjectURL(new Blob([script])));
 				worker.onmessage = ({ data }) => resolve(data);
 			}),
 		`${baseURL}en?sandbox-probe`
 	);
-	expect(answers).toEqual(['blocked', 'blocked', 'blocked']);
+	expect(answers).toEqual(['blocked', 'blocked', 'blocked', 'SecurityError', 'NetworkError', 'null']);
 	expect(outside).toEqual([]);
 	expect(await page.locator('iframe').getAttribute('sandbox')).toBe('allow-scripts');
 });

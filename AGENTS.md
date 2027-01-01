@@ -95,7 +95,7 @@ reverse-academy/
 
 - **Handlers:** `async fn` returning `Result<Json<T>, AppError>`.
 - **State:** `State(state): State<AppState>` for shared DB pool, HTTP client, config.
-- **Validation:** `validator` crate on request bodies, return 400 with structured errors.
+- **Validation:** `serde` types on request bodies, structured errors through `AppError`.
 - **Logging:** `tracing::info!` / `tracing::error!` with structured fields (`user_id`, `path_id`).
 - **Naming:** `snake_case` functions/variables, `PascalCase` types, `SCREAMING_SNAKE_CASE` constants.
 - **Error handling:** Custom `AppError` with `impl IntoResponse`. Use `thiserror` for derive.
