@@ -16,15 +16,15 @@
 | **Unit/component tests** | `cd frontend && npm run test` |
 | **Single test file** | `cd frontend && npx vitest run tests/unit/xp-calculator.test.ts` |
 | **Single test (watch)** | `cd frontend && npx vitest xp-calculator` |
-| **E2E tests** | `npx playwright test` |
-| **Single E2E test** | `npx playwright test tests/e2e/learning-flow.spec.ts` |
-| **Content validation** | `npx tsx scripts/validate-content.ts` |
+| **E2E tests** | `cd frontend && npx playwright test` |
+| **Single E2E test** | `cd frontend && npx playwright test tests/e2e/visite.spec.ts` |
+| **Content validation** | `cd frontend && npx tsx scripts/validate-content.ts` |
 | **Rust check** | `cd rust-api && cargo check` |
 | **Rust clippy** | `cd rust-api && cargo clippy -D warnings` |
 | **Rust format check** | `cd rust-api && cargo fmt --check` |
 | **Rust tests** | `cd rust-api && cargo test` |
 | **Single Rust test** | `cd rust-api && cargo test test_name_here` |
-| **Full CI** | Lint → Type check → Content validation → Unit tests → Rust check → Rust tests |
+| **Full CI** | Type check → Content validation → Unit tests → Rust check → Rust tests → Image build → E2E on the image → Push |
 
 ---
 
@@ -44,7 +44,11 @@ reverse-academy/
 │   │   ├── routes/[lang=locale]/  # Locale-prefixed routes (en/fr)
 │   │   ├── content/{en,fr}/  # Localized learning paths
 │   │   └── design/           # tokens.css, typography.css, codemirror-theme
-│   └── messages/{en,fr}.json # Paraglide i18n
+│   │   └── lib/visite/       # Guided tour: exercises, compiler, sandbox, storage
+│   ├── messages/{en,fr}.json # Unused: Paraglide is not installed
+│   └── tests/
+│       ├── unit/             # Vitest: real modules, never copies
+│       └── e2e/              # Playwright: tour and public pages
 ├── rust-api/                 # Axum 0.7 REST API
 │   ├── src/
 │   │   ├── routes/           # auth, execute, progress, achievements, etc.
@@ -52,10 +56,6 @@ reverse-academy/
 │   │   ├── services/         # progress_service, achievement_engine
 │   │   └── middleware/       # auth, rate_limit
 │   └── migrations/           # 001-010 SQL migrations (Turso/libSQL)
-├── tests/
-│   ├── unit/                 # Vitest: engine modules
-│   ├── component/            # Vitest: Svelte components
-│   └── e2e/                  # Playwright: full flows
 └── docker-compose.yml        # frontend, api, piston, nginx
 ```
 
@@ -115,7 +115,7 @@ reverse-academy/
 
 ## i18n (EN + FR)
 
-- **UI strings:** Paraglide.js — `import * as m from '$lib/paraglide/messages'`. Missing key = compile error.
+- **UI strings:** an `{ en, fr }` object next to the page, or `lib/visite/copy.ts` for the tour. Paraglide.js was planned and is not installed.
 - **Content:** `src/content/{en,fr}/paths/*.json`. Code snippets stay in English.
 - **Routes:** Locale-prefixed: `/en/explore`, `/fr/explore`. Root redirects via `Accept-Language`.
 
@@ -123,11 +123,8 @@ reverse-academy/
 
 ## Testing
 
-- **Unit tests** (`tests/unit/`): engine modules (xp-calculator, step-validator, tutor-rules, execution-router).
-- **Component tests** (`tests/component/`): Svelte components (CodeSandbox, OnboardingFlow, TheoryRevealer).
-- **E2E tests** (`tests/e2e/`): full flows with Playwright + axe-core accessibility checks.
-- **Vitest config:** globals enabled, includes `tests/unit/**/*.test.ts` and `tests/component/**/*.test.ts`.
-- **Playwright config:** parallel, 30s timeout, Chromium + Firefox + Mobile Chrome.
+- **Unit tests** (`frontend/tests/unit/`): import the real modules. A test that copies the code it checks is not a test.
+- **E2E tests** (`frontend/tests/e2e/`): Playwright and axe-core in Chromium, Mobile Chrome, Firefox and WebKit. CI runs them on the built image, without the API, before anything is pushed.
 
 ---
 

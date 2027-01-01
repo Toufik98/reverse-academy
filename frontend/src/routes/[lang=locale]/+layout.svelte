@@ -1,33 +1,21 @@
 <script lang="ts">
-	import { setContext } from 'svelte';
-	import { locale, setLocale } from '$stores/locale';
+	import { browser } from '$app/environment';
+	import { setLocale } from '$stores/locale';
 	import SkipLink from '$components/ui/SkipLink.svelte';
 	import Navbar from '$components/ui/Navbar.svelte';
 	import Footer from '$components/ui/Footer.svelte';
-	import KeyboardShortcuts from '$components/ui/KeyboardShortcuts.svelte';
-	import ShortcutsHelp from '$components/ui/ShortcutsHelp.svelte';
 	import type { LayoutData } from './$types';
 
 	export let data: LayoutData;
-	// SvelteKit router passes route params; declare to suppress warning
-	export let params: Record<string, string> = {};
 
 	$: setLocale(data.locale);
-
-	let shortcutsOpen = false;
+	// The server writes it first (hooks.server.ts); this follows a change of language.
+	$: if (browser) document.documentElement.lang = data.locale;
 </script>
 
 <SkipLink />
 
-<KeyboardShortcuts
-	on:showHelp={() => (shortcutsOpen = true)}
-/>
-
-<ShortcutsHelp bind:open={shortcutsOpen} />
-
-<Navbar
-	authenticated={data.authenticated}
-/>
+<Navbar />
 
 <main id="main-content" tabindex="-1">
 	<slot />

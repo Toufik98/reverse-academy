@@ -1,5 +1,6 @@
 import type { RequestHandler } from './$types';
 import { base } from '$app/paths';
+import { detectLocale } from '$lib/i18n';
 
 /** Root route: detect Accept-Language → redirect to /en or /fr */
 export const GET: RequestHandler = ({ request, cookies }) => {
@@ -12,13 +13,7 @@ export const GET: RequestHandler = ({ request, cookies }) => {
 		});
 	}
 
-	// Parse Accept-Language header
-	const acceptLang = request.headers.get('accept-language') || '';
-	const prefersFrench = acceptLang
-		.split(',')
-		.some((part) => part.trim().startsWith('fr'));
-
-	const locale = prefersFrench ? 'fr' : 'en';
+	const locale = detectLocale(request.headers.get('accept-language'));
 
 	cookies.set('ra-locale', locale, {
 		path: '/',

@@ -12,9 +12,5 @@ export const load: LayoutServerLoad = async ({ params, cookies }) => {
 		sameSite: 'lax'
 	});
 
-	return {
-		locale,
-		authenticated: false, // TODO: check Lucia session
-		user: null
-	};
+	return { locale };
 };

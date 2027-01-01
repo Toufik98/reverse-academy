@@ -14,3 +14,5 @@ local.db
 *.db
 *.db-shm
 *.db-wal
+test-results/
+playwright-report/

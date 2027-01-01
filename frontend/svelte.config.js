@@ -11,7 +11,9 @@ const config = {
 			envPrefix: ''
 		}),
 		paths: {
-			base: process.env.BASE_PATH || ''
+			base: process.env.BASE_PATH || '',
+			// Pages build addresses from `base`: it must be the same on the server and in the browser.
+			relative: false
 		},
 		alias: {
 			$design: 'src/design',
