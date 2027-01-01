@@ -102,6 +102,8 @@ const enErrors: Explanations = {
 	implicitAny: (name) => `The compiler cannot guess the type of \`${name}\`. Write it down.`,
 	typeArgument: (type) =>
 		`\`${type}\` works on another type. Name it between angle brackets, as in \`${type}<User>\`.`,
+	awaitOutside: () =>
+		'`await` only works inside an `async` function here. Put this line in one, or use `.then`.',
 	syntax: () =>
 		'The compiler cannot read this line to the end. A bracket, a quote or a comma is often missing just before it.',
 	other: 'Look at the underlined code and at the words between quotes: they name what the compiler cannot accept.'
@@ -125,6 +127,8 @@ const frErrors: Explanations = {
 	implicitAny: (name) => `Le compilateur ne peut pas deviner le type de \`${name}\`. Écrivez-le.`,
 	typeArgument: (type) =>
 		`\`${type}\` s'applique à un autre type. Nommez-le entre chevrons, comme dans \`${type}<User>\`.`,
+	awaitOutside: () =>
+		"Ici, `await` ne marche que dans une fonction `async`. Placez cette ligne dans une fonction de ce type, ou utilisez `.then`.",
 	syntax: () =>
 		"Le compilateur ne peut pas lire cette ligne jusqu'au bout. Il manque souvent une parenthèse, un guillemet ou une virgule juste avant.",
 	other:
@@ -168,7 +172,7 @@ const en: TourCopy = {
 	notYet: 'It runs, but the repair is incomplete',
 	checks: {
 		'other-data': 'The program works for Alice, not for someone else. Its output must come from the data, not be written by hand.',
-		'no-call': 'The output is right, but it no longer goes through `{name}`. Keep the call to that function.',
+		'no-call': 'The output is right, but the page does not see it go through `{name}`. Write `{name}` directly as a function, and keep the call to it.',
 		data: 'To check a repair, the page runs the program again with another person. It no longer finds the original data. Put it back and repair the rest.',
 		renamed: 'The page checks the function `{name}` and no longer finds it. Give it back its name.'
 	},
@@ -249,7 +253,7 @@ const en: TourCopy = {
 			],
 			controls: {
 				'other-field':
-					'The function still refuses a change of name alone. It must accept any part of the profile.',
+					'The function still refuses a change of name and bio. It must accept any part of the profile.',
 				'wrong-type':
 					'`email: false` passes too: the function checks nothing. The fields that are present must keep their type.',
 				whole:
@@ -309,7 +313,7 @@ const fr: TourCopy = {
 		'other-data':
 			"Le programme marche pour Alice, pas pour une autre personne. Le texte affiché doit venir des données, pas être écrit à la main.",
 		'no-call':
-			"Le bon texte s'affiche, mais il ne passe plus par `{name}`. Gardez l'appel à cette fonction.",
+			"Le bon texte s'affiche, mais la page ne le voit pas passer par `{name}`. Écrivez `{name}` directement comme une fonction, et gardez son appel.",
 		data: "Pour vérifier, la page relance le programme avec une autre personne. Elle ne retrouve plus les données d'origine. Remettez-les, puis réparez le reste.",
 		renamed: 'La page vérifie la fonction `{name}` et ne la trouve plus. Rendez-lui son nom.'
 	},
@@ -391,7 +395,7 @@ const fr: TourCopy = {
 			],
 			controls: {
 				'other-field':
-					"La fonction refuse encore un changement de nom seul. Elle doit accepter n'importe quelle partie du profil.",
+					"La fonction refuse encore un changement de nom et de bio. Elle doit accepter n'importe quelle partie du profil.",
 				'wrong-type':
 					'`email: false` passe aussi : la fonction ne vérifie plus rien. Les champs présents doivent garder leur type.',
 				whole:

@@ -168,7 +168,7 @@ export const EXERCISES: readonly Exercise[] = [
 		controls: [
 			{
 				id: 'other-field',
-				code: `updateUser(${WHOLE_USER}, { name: 'Max' });`,
+				code: `updateUser(${WHOLE_USER}, { name: 'Max', bio: 'Pilot' });`,
 				expect: 'accepted'
 			},
 			{

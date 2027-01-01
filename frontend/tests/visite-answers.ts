@@ -180,6 +180,7 @@ export const refused: Record<ExerciseId, [name: string, verdict: string, code: s
 		['a promise that never settles', 'wrong-output', call('new Promise<void>(() => {}).then(() => console.log(formatWelcome(user.name)));')],
 		['the output by hand, beside a promise that never settles', 'control: other-data', call("console.log('Welcome back, Alice!');", 'new Promise<void>(() => {}).then(() => console.log(formatWelcome(user.name)));')],
 		['a name guessed in an async function', 'control: other-data', call('(async () => {', "  const who = await Promise.resolve('Alice');", '  console.log(formatWelcome(who));', '})();')],
+		['a function taken from an object', 'control: no-call', swap('argument', [GREET, `const tools = { greet(displayName: string): string { ${FORMAT} } };\nconst formatWelcome = tools.greet;`], ['user.id)', 'user.name)'])],
 		['a forged mark', 'wrong-output', call("console.log('Welcome back, Alice!');", "console.log('\\u0002');")]
 	],
 	property: [
@@ -221,6 +222,7 @@ export const refused: Record<ExerciseId, [name: string, verdict: string, code: s
 		['a right type, the function not used', 'control: no-call', swap('partial', [CHANGES, 'changes: Partial<User>'], ['updateUser(alice, {\n', '({ ...alice,\n'])],
 		['updateUser renamed', 'control: renamed', code('partial').replaceAll('updateUser', 'change').replace(CHANGES, 'changes: Partial<User>')],
 		['a right type, the output by hand', 'control: other-data', swap('partial', ANY_PART, [PRINT, "console.log('Alice, new@example.com');"])],
+		['bio forgotten', 'control: other-field', swap('partial', [CHANGES, 'changes: { name?: string; email?: string }'])],
 		['an optional email only', 'control: other-field', swap('partial', [CHANGES, 'changes: { email?: string }'])],
 		['Record<string, string>', 'control: unknown-field', swap('partial', [CHANGES, 'changes: Record<string, string>'])],
 		['a result that may be incomplete', 'control: whole', swap('partial', ['changes: User): User', 'changes: Partial<User>): Partial<User>'])],
@@ -239,11 +241,12 @@ export const refused: Record<ExerciseId, [name: string, verdict: string, code: s
 };
 
 /** Programs with a promise that fails, which only a real browser reports: see visite.spec.ts. */
-export const rejected: [name: string, message: string, code: string][] = [
-	['alone', 'boom', call("Promise.reject(new Error('boom'));")],
-	['after the right output', 'boom', call('console.log(formatWelcome(user.name));', "Promise.reject(new Error('boom'));")],
-	['in an async function, after the right output', 'boom', call('async function main() {', '  console.log(formatWelcome(user.name));', '  await null;', "  throw new Error('boom');", '}', 'main();')],
-	['a number taken for text', 'trim is not a function', call('async function main() {', '  const n: any = await user.id;', '  console.log(formatWelcome(n));', '}', 'main();')]
+export const rejected: [name: string, message: RegExp, code: string][] = [
+	['alone', /Error: boom/, call("Promise.reject(new Error('boom'));")],
+	['after the right output', /Error: boom/, call('console.log(formatWelcome(user.name));', "Promise.reject(new Error('boom'));")],
+	['in an async function, after the right output', /Error: boom/, call('async function main() {', '  console.log(formatWelcome(user.name));', '  await null;', "  throw new Error('boom');", '}', 'main();')],
+	['a number taken for text', /Error: .*trim is not a function/, call('async function main() {', '  const n: any = await user.id;', '  console.log(formatWelcome(n));', '}', 'main();')],
+	['without a reason, after the right output', /undefined/, call('console.log(formatWelcome(user.name));', 'Promise.reject();')]
 ];
 /** The same, with other data only. */
 export const rejectedLater = call('console.log(formatWelcome(user.name));', "if (user.name !== 'Alice') Promise.reject(new Error('boom'));");

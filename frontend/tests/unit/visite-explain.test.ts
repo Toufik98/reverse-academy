@@ -22,6 +22,9 @@ const cases: [string, number, string][] = [
 	[`interface A { b: string; c: string } const a: A = {};`, 2739, '`b`, `c`'],
 	[`interface A { b?: string } const a: A = { x: 1 };`, 2353, '`x`'],
 	[`interface A { address?: string } const a: A = { adress: '' };`, 2561, '`address`'],
+	[`const a = await Promise.resolve(1);`, 1375, '`async`'],
+	[`export {}; const a = await Promise.resolve(1);`, 1378, '`async`'],
+	[`function f() { await null; }`, 1308, '`async`'],
 	[`const a = (;`, 1109, '']
 ];
 

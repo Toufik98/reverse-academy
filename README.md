@@ -46,7 +46,7 @@ The code is in [`frontend/src/lib/visite`](frontend/src/lib/visite).
 | Tests | Vitest, Playwright, axe-core, `cargo test` |
 | Delivery | GitHub Actions, two Docker images |
 
-The public pages work without the API. The site only relays `/api/health` to it. An admin area for editing paths exists under `/{en,fr}/admin`; it needs the API and its admin token.
+The public pages work without the API. The site only relays `/api/health` to it. An admin area for editing paths exists under `/{en,fr}/admin`, with `npm run dev` only: the built site answers 404 there. It needs the API and its admin token.
 
 ## Run it
 

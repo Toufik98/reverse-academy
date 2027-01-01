@@ -156,13 +156,26 @@ test('a promise that fails is shown, and is not a repair', async ({ page }) => {
 	for (const [name, message, code] of rejected) {
 		await v.try(code);
 		await expect(v.heading, name).toHaveText(t.stopped);
-		await expect(v.report, name).toContainText(new RegExp(`Error: .*${message}`));
+		await expect(v.report, name).toContainText(message);
 	}
 	await v.try(rejectedLater);
 	await expect(v.heading).toHaveText(t.notYet);
 	await expect(v.report).toContainText('Error: boom');
 	await v.try(EXERCISES[0].solution);
 	await expect(v.heading).toHaveText(t.repaired);
+});
+
+test('a right program leaves no error in the console', async ({ page }) => {
+	const { t, ...v } = tour(page);
+	await v.open();
+	// The page is ready after a first run: WebKit complains about the icons while it starts.
+	await v.try(EXERCISES[0].code);
+	const errors: string[] = [];
+	page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
+	page.on('pageerror', (error) => errors.push(error.message));
+	await v.try(EXERCISES[0].solution);
+	await expect(v.heading).toHaveText(t.repaired);
+	expect(errors).toEqual([]);
 });
 
 test('a program is loaded even when the browser is slow to read it', async ({ page }) => {

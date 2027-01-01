@@ -1,7 +1,6 @@
 (function (/** @type {Function} */ program, /** @type {number} */ limit, /** @type {number} */ time) {
 	const post = self.postMessage.bind(self);
 	const later = self.setTimeout.bind(self);
-	const reject = self.Promise.reject.bind(self.Promise);
 	const now = Date.now;
 	const end = now() + time;
 	let left = limit;
@@ -44,32 +43,20 @@
 		post({ type: 'error', message: message.slice(0, 500) });
 	}
 
-	/** @type {{ reason: object, next: Function } | null} */
-	let witness = null;
 	self.addEventListener('unhandledrejection', (event) => {
 		event.preventDefault();
-		if (event.reason !== witness?.reason) return fail(event.reason);
-		witness?.next();
+		fail(event.reason);
 	});
 
 	/**
-	 * Goes on once every failed promise has been reported. Chromium and Firefox report them after the
-	 * next task, WebKit before; but always in order. So one more promise is made to fail, as a witness.
+	 * Goes on once every failed promise has been reported. WebKit reports them before the next task.
+	 * Chromium and Firefox add a task for it when the current one ends, so after a timer that is
+	 * already waiting but before the next timer: hence two in a row. No promise is made to fail here
+	 * as a landmark, since Firefox writes it to the console even when the event is cancelled.
 	 * @param {Function} step
 	 */
 	function whenReported(step) {
-		later(() => {
-			let gone = false;
-			const next = () => {
-				if (gone) return;
-				gone = true;
-				step();
-			};
-			witness = { reason: {}, next };
-			reject(witness.reason);
-			// Only for a browser that would not report it.
-			later(next, 200);
-		}, 0);
+		later(() => later(step, 0), 0);
 	}
 
 	/** @type {{ __probe?: Function }} */

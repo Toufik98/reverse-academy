@@ -89,6 +89,18 @@ test('the root follows the language of the browser', async ({ request }) => {
 	}
 });
 
+test('the published site has no admin area, even with a token', async ({ page, request }) => {
+	for (const path of ['', '/login', '/paths', '/paths/new', '/paths/x', '/import']) {
+		for (const Cookie of ['', 'ra-admin-token=x']) {
+			const response = await request.get(`fr/admin${path}`, { headers: { Cookie }, maxRedirects: 0 });
+			expect([path, response.status()]).toEqual([path, 404]);
+		}
+	}
+	await page.goto('fr/admin/login');
+	await expect(page.getByRole('heading', { name: 'Page introuvable' })).toBeVisible();
+	await expect(page.locator('input, form')).toHaveCount(0);
+});
+
 test('an address without a language leads to the page in the language of the visitor', async ({ playwright, baseURL }) => {
 	const root = new URL(baseURL!).pathname;
 	const ask = async (path: string, headers: Record<string, string>) => {

@@ -151,6 +151,42 @@ describe('a program that never ends', () => {
 	});
 });
 
+describe('a promise that fails', () => {
+	it.each([['an error', new Error('boom'), 'Error: boom'], ['no reason', undefined, 'undefined']])(
+		'is reported with its own reason: %s',
+		(_name, reason, message) => {
+			const seen: { type: string; message?: string }[] = [];
+			let report: (event: object) => void = () => {};
+			const self = {
+				postMessage: (m: never) => seen.push(m),
+				addEventListener: (_type: string, listener: typeof report) => (report = listener),
+				setTimeout() {},
+				Promise
+			};
+			runInNewContext(programScript('', 100), { self });
+			report({ reason, preventDefault() {} });
+			expect(seen).toEqual([{ type: 'error', message }]);
+		}
+	);
+
+	it('has two tasks to be reported, after the program and after the control', () => {
+		const seen: string[] = [];
+		const tasks: (() => void)[] = [];
+		const self = {
+			postMessage: (m: { type: string }) => seen.push(m.type),
+			addEventListener() {},
+			setTimeout: (task: () => void) => tasks.push(task)
+		};
+		runInNewContext(programScript('exports.__probe = () => console.log("control");', 100), { self });
+		const turns: string[] = [];
+		while (tasks.length) {
+			tasks.shift()!();
+			turns.push(seen.at(-1) ?? '');
+		}
+		expect(turns).toEqual(['', 'output', 'output', 'done']);
+	});
+});
+
 describe('program output', () => {
 	it('stops at the limit', () => {
 		const { js } = checker.check(`while (true) console.log('0123456789');`);
