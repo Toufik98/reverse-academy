@@ -1360,7 +1360,7 @@ services:
     ports:
       - "3000:3000"
     environment:
-      - API_URL=http://api:8080
+      - BACKEND_URL=http://api:8080
       - TURSO_URL=${TURSO_URL}
       - TURSO_AUTH_TOKEN=${TURSO_AUTH_TOKEN}
     depends_on:

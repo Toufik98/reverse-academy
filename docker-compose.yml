@@ -8,7 +8,7 @@ services:
     environment:
       - PORT=3000
       - ORIGIN=${FRONTEND_URL:-http://localhost}
-      - API_URL=http://api:8080
+      - BACKEND_URL=http://api:8080
       - TURSO_URL=${TURSO_URL:-file:./data/local.db}
       - TURSO_AUTH_TOKEN=${TURSO_AUTH_TOKEN:-}
       - GITHUB_CLIENT_ID=${GITHUB_CLIENT_ID:-}
