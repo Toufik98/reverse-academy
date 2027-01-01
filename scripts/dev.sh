@@ -98,11 +98,8 @@ if [[ -z "${TURSO_URL:-}" || "${TURSO_URL:-}" == "libsql://your-db.turso.io" ]];
   warn "TURSO_URL not configured — using local SQLite: ${TURSO_URL}"
 fi
 
-# Piston: point to localhost if running Piston separately, or disable
-export PISTON_URL="${PISTON_URL:-http://localhost:2000}"
-
-# JWT fallback for dev
-export JWT_SECRET="${JWT_SECRET:-dev-secret-change-in-production}"
+# Account and admin routes: served in development only, and only with their secrets (.env)
+export ENVIRONMENT="${ENVIRONMENT:-development}"
 
 # ── Install frontend dependencies ────────────────────────────
 log "Installing frontend dependencies..."
@@ -147,12 +144,6 @@ echo -e "  ${BOLD}────────────────────�
 echo -e "  ${GREEN}Frontend${NC}   → ${BOLD}http://localhost:5173${NC}"
 echo -e "  ${CYAN}Rust API${NC}   → ${BOLD}http://localhost:8080${NC}"
 echo -e "  ${CYAN}API Health${NC} → ${BOLD}http://localhost:8080/api/v1/health${NC}"
-if [[ "${PISTON_URL:-}" == *"localhost"* ]]; then
-  echo -e "  ${YELLOW}Piston${NC}     → ${BOLD}${PISTON_URL}${NC} (start separately if needed)"
-  echo ""
-  echo -e "  ${YELLOW}Piston not included.${NC} To run Piston locally:"
-  echo -e "    docker run -d --name piston -p 2000:2000 ghcr.io/engineer-man/piston"
-fi
 echo -e "  ${BOLD}─────────────────────────────────────────────${NC}"
 echo ""
 echo -e "  Press ${BOLD}Ctrl+C${NC} to stop all services."

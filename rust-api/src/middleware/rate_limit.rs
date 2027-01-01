@@ -64,7 +64,6 @@ impl RateLimiter {
 }
 
 /// Rate limit configurations per PLAN.md:
-/// - POST /execute: 20/min/user
 /// - POST /auth/*: 5/min/IP
 /// - POST /progress/*: 60/min/user
 /// - GET /*: 200/min/user
@@ -72,7 +71,6 @@ impl RateLimiter {
 ///
 /// Create rate limiters for different endpoint groups.
 pub struct RateLimiters {
-    pub execute: RateLimiter,
     pub auth: RateLimiter,
     pub progress: RateLimiter,
     pub general_read: RateLimiter,
@@ -82,7 +80,6 @@ pub struct RateLimiters {
 impl RateLimiters {
     pub fn new() -> Self {
         Self {
-            execute: RateLimiter::new(20, 60),
             auth: RateLimiter::new(5, 60),
             progress: RateLimiter::new(60, 60),
             general_read: RateLimiter::new(200, 60),
@@ -98,37 +95,18 @@ impl Default for RateLimiters {
 }
 
 /// Generic rate limit middleware factory.
-/// Extract client key from `X-Forwarded-For` or fallback to socket addr.
+/// The client key is the last address of `X-Forwarded-For`, the one our proxy adds: the caller
+/// can write the others. Requests without the header share one key.
 pub fn extract_client_ip(request: &Request) -> String {
     request
         .headers()
-        .get("x-forwarded-for")
+        .get_all("x-forwarded-for")
+        .iter()
+        .next_back()
         .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.split(',').next())
+        .and_then(|v| v.split(',').next_back())
         .map(|s| s.trim().to_string())
         .unwrap_or_else(|| "unknown".to_string())
-}
-
-/// Rate limit middleware for the execute endpoint (20/min/user).
-pub async fn rate_limit_execute(
-    request: Request,
-    next: Next,
-) -> Result<Response, (StatusCode, Json<serde_json::Value>)> {
-    // Simple per-IP rate limiting for MVP
-    static LIMITER: std::sync::OnceLock<RateLimiter> = std::sync::OnceLock::new();
-    let limiter = LIMITER.get_or_init(|| RateLimiter::new(20, 60));
-
-    let key = extract_client_ip(&request);
-    match limiter.try_acquire(&key).await {
-        Ok(_) => Ok(next.run(request).await),
-        Err(retry_after) => Err((
-            StatusCode::TOO_MANY_REQUESTS,
-            Json(serde_json::json!({
-                "error": "Rate limit exceeded",
-                "retry_after": retry_after,
-            })),
-        )),
-    }
 }
 
 /// Rate limit middleware for auth endpoints (5/min/IP).

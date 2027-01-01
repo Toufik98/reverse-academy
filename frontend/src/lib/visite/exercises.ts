@@ -99,6 +99,8 @@ const updated = updateUser(alice, {
 
 console.log(\`\${updated.name}, \${updated.email}\`);`;
 
+const WHOLE_USER = `{ name: 'Zoe', email: 'zoe@example.com', bio: 'Cook' }`;
+
 export const EXERCISES: readonly Exercise[] = [
 	{
 		id: 'argument',
@@ -166,15 +168,27 @@ export const EXERCISES: readonly Exercise[] = [
 		controls: [
 			{
 				id: 'other-field',
-				code: `updateUser({} as Parameters<typeof updateUser>[0], { name: 'Zoe' });`,
+				code: `updateUser(${WHOLE_USER}, { name: 'Max', bio: 'Pilot' });`,
 				expect: 'accepted'
 			},
 			{
 				id: 'wrong-type',
-				code: `updateUser({} as Parameters<typeof updateUser>[0], { email: false });`,
+				code: `updateUser(${WHOLE_USER}, { email: false });`,
 				expect: 'refused'
 			},
-			{ id: 'whole', code: `updateUser({ name: 'Zoe' }, {});`, expect: 'refused' }
+			{ id: 'unknown-field', code: `updateUser(${WHOLE_USER}, { nmae: 'Max' });`, expect: 'refused' },
+			// A generic function takes `{ name }` alone, but then refuses an email.
+			{
+				id: 'start',
+				code: `updateUser({ name: 'Zoe' }, { email: 'zoe@example.com' });`,
+				expect: 'refused'
+			},
+			{ id: 'user', code: `const control: User = { name: 'Zoe' };`, expect: 'refused' },
+			{
+				id: 'whole',
+				code: `async () => { const control = await updateUser(${WHOLE_USER}, {}); [control.name, control.email, control.bio].map((text) => text.trim()); };`,
+				expect: 'accepted'
+			}
 		],
 		replay: {
 			data: [
@@ -183,8 +197,10 @@ export const EXERCISES: readonly Exercise[] = [
 			],
 			outputs: ['Zoe, zoe@example.com'],
 			probe: {
-				code: `const max = updateUser({ name: 'Max', email: 'max@example.com', bio: 'Cook' }, { name: 'Maxine', bio: 'Pilot' });
-console.log(max.name + ', ' + max.email + ', ' + max.bio);`,
+				code: `(async () => {
+const max = await updateUser({ name: 'Max', email: 'max@example.com', bio: 'Cook' }, { name: 'Maxine', bio: 'Pilot' });
+console.log(max.name + ', ' + max.email + ', ' + max.bio);
+})().catch(() => {});`,
 				output: 'Maxine, max@example.com, Pilot'
 			}
 		},

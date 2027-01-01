@@ -1,23 +1,21 @@
 /**
- * Email service — Resend API or SMTP fallback via lettre-compatible fetch.
+ * Email service — Resend API. Not used by any page today.
+ *
+ * Nothing is logged here: an address, a subject or a link is private.
  *
  * Used for:
  * - Email verification after registration
  * - Password reset links
  *
  * Environment:
- *   EMAIL_PROVIDER    — 'resend' | 'smtp' (default: resend)
+ *   EMAIL_PROVIDER    — 'resend' (default); any other value sends nothing
  *   RESEND_API_KEY    — Resend API key
- *   EMAIL_FROM        — Sender address (e.g., noreply@reverseacademy.dev)
- *   SMTP_HOST         — SMTP server host (fallback)
- *   SMTP_PORT         — SMTP server port (fallback)
- *   SMTP_USER         — SMTP username
- *   SMTP_PASS         — SMTP password
+ *   EMAIL_FROM        — Sender, on a domain you own. No default: without it, nothing is sent.
  */
 
 const EMAIL_PROVIDER = process.env.EMAIL_PROVIDER || 'resend';
 const RESEND_API_KEY = process.env.RESEND_API_KEY || '';
-const EMAIL_FROM = process.env.EMAIL_FROM || 'Reverse Academy <noreply@reverseacademy.dev>';
+const EMAIL_FROM = process.env.EMAIL_FROM || '';
 const APP_URL = process.env.PUBLIC_APP_URL || 'http://localhost:5173';
 
 export interface EmailOptions {
@@ -34,9 +32,7 @@ export async function sendEmail(options: EmailOptions): Promise<{ success: boole
 	if (EMAIL_PROVIDER === 'resend') {
 		return sendViaResend(options);
 	}
-	// TODO: Implement SMTP fallback
-	console.warn('[email] SMTP provider not yet implemented, logging email:', options.to, options.subject);
-	return { success: true, id: 'dev-noop' };
+	return { success: false, error: 'Email provider not supported' };
 }
 
 /**
@@ -44,8 +40,10 @@ export async function sendEmail(options: EmailOptions): Promise<{ success: boole
  */
 async function sendViaResend(options: EmailOptions): Promise<{ success: boolean; id?: string; error?: string }> {
 	if (!RESEND_API_KEY) {
-		console.warn('[email] RESEND_API_KEY not set, skipping email to:', options.to);
 		return { success: false, error: 'API key not configured' };
+	}
+	if (!EMAIL_FROM) {
+		return { success: false, error: 'Sender not configured' };
 	}
 
 	try {

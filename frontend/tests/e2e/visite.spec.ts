@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { controlText, COPY } from '../../src/lib/visite/copy';
 import { EXERCISES, FIRST_ERROR, type ExerciseId } from '../../src/lib/visite/exercises';
-import { refused } from '../visite-answers';
+import { accepted, refused, rejected, rejectedLater } from '../visite-answers';
 
 const other: Record<ExerciseId, [string, string]> = {
 	argument: ['user.id)', 'String(user.id))'],
@@ -61,6 +61,10 @@ for (const locale of ['en', 'fr'] as const) {
 			await v.try(exercise.code);
 			await expect(v.heading).toHaveText(t.refused(exercise.id === 'property' ? 2 : 1));
 			await expect(v.report).toContainText(t.meaning);
+
+			// Output that comes after an await counts like any other.
+			await v.try(accepted[exercise.id].find(([name]) => name === 'an async main with await')![1]);
+			await expect(v.heading).toHaveText(t.repaired);
 
 			await v.try(byHand[exercise.id]);
 			await expect(v.heading).toHaveText(t.notYet);
@@ -142,6 +146,43 @@ test('a program that never ends is stopped, and the page stays usable', async ({
 		`type Loop<T extends unknown[]> = T['length'] extends 900 ? T : Loop<[...T, 0]>;\n` +
 			`type Many<T> = { [K in keyof T]: Loop<[T[K]]> };\nconst a: Many<Loop<[]>> = 1;`
 	);
+	await v.try(EXERCISES[0].solution);
+	await expect(v.heading).toHaveText(t.repaired);
+});
+
+test('a promise that fails is shown, and is not a repair', async ({ page }) => {
+	const { t, ...v } = tour(page);
+	await v.open();
+	for (const [name, message, code] of rejected) {
+		await v.try(code);
+		await expect(v.heading, name).toHaveText(t.stopped);
+		await expect(v.report, name).toContainText(message);
+	}
+	await v.try(rejectedLater);
+	await expect(v.heading).toHaveText(t.notYet);
+	await expect(v.report).toContainText('Error: boom');
+	await v.try(EXERCISES[0].solution);
+	await expect(v.heading).toHaveText(t.repaired);
+});
+
+test('a right program leaves no error in the console', async ({ page }) => {
+	const { t, ...v } = tour(page);
+	await v.open();
+	// The page is ready after a first run: WebKit complains about the icons while it starts.
+	await v.try(EXERCISES[0].code);
+	const errors: string[] = [];
+	page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
+	page.on('pageerror', (error) => errors.push(error.message));
+	await v.try(EXERCISES[0].solution);
+	await expect(v.heading).toHaveText(t.repaired);
+	expect(errors).toEqual([]);
+});
+
+test('a program is loaded even when the browser is slow to read it', async ({ page }) => {
+	// In WebKit, intercepting requests delays the reading of the address given to a worker.
+	await page.route(/nothing-like-this/, (route) => route.continue());
+	const { t, ...v } = tour(page);
+	await v.open();
 	await v.try(EXERCISES[0].solution);
 	await expect(v.heading).toHaveText(t.repaired);
 });
@@ -249,8 +290,11 @@ test('a program that brought the page down is said on return, with the code kept
 	const during = await page.evaluate(() => localStorage.getItem('ra:visite:v1')!);
 	expect(during).toContain('"running":true');
 
-	// Leaving on purpose during a run is not a crash.
-	await page.reload();
+	// Leaving on purpose during a run is not a crash. The page reloads itself, as for a visitor: in
+	// Firefox, page.reload() opens a new navigation instead, which can lose what pagehide writes.
+	const reloaded = page.waitForEvent('load');
+	await page.evaluate(() => void setTimeout(() => location.reload()));
+	await reloaded;
 	await expect(page.getByText(t.resumed)).toBeVisible();
 	await expect(v.report).toContainText(t.empty);
 
@@ -268,6 +312,33 @@ test('a program that brought the page down is said on return, with the code kept
 	await expect(v.heading).toHaveText(t.repaired);
 	await page.reload();
 	await expect(page.getByText(t.resumed)).toBeVisible();
+});
+
+test('a run going on in another tab is not taken for a crash', async ({ page, context }) => {
+	let release = () => {};
+	const held = new Promise<void>((resolve) => (release = resolve));
+	await page.route(/compiler\.worker/, async (route) => {
+		await held;
+		await route.continue();
+	});
+	const a = tour(page);
+	await a.open();
+	await a.editor.fill(EXERCISES[0].solution);
+	await a.run.click();
+	await expect(a.report).toContainText(a.t.loading);
+
+	const second = await context.newPage();
+	const b = tour(second);
+	await b.open();
+	await expect(second.locator('.notice')).toHaveText(b.t.resumed);
+	await expect(b.report).toContainText(b.t.empty);
+	// The note is not its own: it stays, in case the first tab does fall.
+	expect(await second.evaluate(() => localStorage.getItem('ra:visite:v1'))).toContain('"running":true');
+
+	release();
+	await expect(a.heading).toHaveText(a.t.repaired, { timeout: 30_000 });
+	await second.reload();
+	await expect(b.heading).toHaveText(b.t.repaired);
 });
 
 test('the note about a run is written before the compiler loads, and erased if it cannot load', async ({ page }) => {

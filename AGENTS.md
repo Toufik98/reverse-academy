@@ -36,7 +36,7 @@ reverse-academy/
 │   ├── src/
 │   │   ├── lib/
 │   │   │   ├── components/   # learning/ tutor/ gamification/ ui/ shared/
-│   │   │   ├── engine/       # execution-router, tutor-rules, xp-calculator, etc.
+│   │   │   ├── engine/       # tutor-rules, step-validator, xp-calculator, etc.
 │   │   │   ├── stores/       # tutor, progress, gamification, locale, theme
 │   │   │   ├── types/        # path, progress, tutor, i18n, execution, gamification
 │   │   │   ├── server/       # auth (Lucia), db (Turso), email (Resend)
@@ -51,12 +51,12 @@ reverse-academy/
 │       └── e2e/              # Playwright: tour and public pages
 ├── rust-api/                 # Axum 0.7 REST API
 │   ├── src/
-│   │   ├── routes/           # auth, execute, progress, achievements, etc.
+│   │   ├── routes/           # auth, progress, achievements, etc.
 │   │   ├── models/           # user, progress, achievement
 │   │   ├── services/         # progress_service, achievement_engine
 │   │   └── middleware/       # auth, rate_limit
 │   └── migrations/           # 001-010 SQL migrations (Turso/libSQL)
-└── docker-compose.yml        # frontend, api, piston, nginx
+└── docker-compose.yml        # frontend, api, nginx
 ```
 
 ---
@@ -66,7 +66,7 @@ reverse-academy/
 - **Frontend:** SvelteKit 2, TypeScript (strict), Tailwind CSS v4, Melt UI, Paraglide.js (i18n)
 - **Auth:** Lucia Auth v3 + GitHub OAuth (frontend), JWT tokens (API)
 - **Backend:** Rust + Axum 0.7, Turso (libSQL), utoipa (OpenAPI), tracing
-- **Code Execution:** Browser WASM (JS/TS/Python/SQL) + Piston sidecar (Rust/Go/C++/Java)
+- **Code Execution:** in the browser only. The API never runs a visitor's code.
 - **Testing:** Vitest (unit/component), Playwright + axe-core (E2E/a11y), cargo test (Rust)
 
 ---

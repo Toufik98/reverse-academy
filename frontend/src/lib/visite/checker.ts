@@ -164,19 +164,24 @@ export function createChecker(ts: typeof TS, libs: Record<string, string>): Chec
 		};
 	}
 
+	/** What can surround a value without changing it: `(…)`, `… as T`, `… satisfies T`. */
+	const isWrapper = (
+		node: TS.Node
+	): node is TS.ParenthesizedExpression | TS.AsExpression | TS.SatisfiesExpression =>
+		ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node);
+
 	/** `const a = 'Alice'`, `{ name: 'Alice' }`: what a literal is the value of. */
 	function owner(literal: TS.Node): TS.Node {
 		let node = literal.parent;
-		while (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node)) {
-			node = node.parent;
-		}
+		while (isWrapper(node)) node = node.parent;
 		return node;
 	}
 
 	function bodyOf(node: TS.Node, name: string): TS.ConciseBody | undefined {
 		if (ts.isFunctionDeclaration(node) && node.name?.text === name) return node.body;
 		if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === name) {
-			const value = node.initializer;
+			let value = node.initializer;
+			while (value && isWrapper(value)) value = value.expression;
 			if (value && (ts.isArrowFunction(value) || ts.isFunctionExpression(value))) return value.body;
 		}
 		return undefined;
@@ -230,7 +235,8 @@ export function createChecker(ts: typeof TS, libs: Record<string, string>): Chec
 		for (const edit of edits.sort((a, b) => b.from - a.from)) {
 			text = text.slice(0, edit.from) + edit.text + text.slice(edit.to);
 		}
-		text += `\n;console.log(${JSON.stringify(PROBE)});\n{ ${replay.probe?.code ?? ''} }`;
+		// Called by program-prelude.js once the program is over, pending promises included.
+		text += `\n;exports.__probe = () => { console.log(${JSON.stringify(PROBE)}); ${replay.probe?.code ?? ''} };`;
 		// The program itself was already checked: only its types have to go.
 		return ts.transpileModule(text, { compilerOptions: options, transformers: { after: [guard] } })
 			.outputText;

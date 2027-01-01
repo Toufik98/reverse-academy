@@ -166,7 +166,6 @@ pub async fn unlock_next_step(
         .await?;
 
         tracing::info!(
-            user_id = %user_id,
             path_id = %path_id,
             next_step_id = %next_step_id,
             "Unlocked next step"
@@ -175,7 +174,7 @@ pub async fn unlock_next_step(
         Ok(Some(next_step_id))
     } else {
         // No next step — path is complete
-        tracing::info!(user_id = %user_id, path_id = %path_id, "Path completed");
+        tracing::info!(path_id = %path_id, "Path completed");
         Ok(None)
     }
 }

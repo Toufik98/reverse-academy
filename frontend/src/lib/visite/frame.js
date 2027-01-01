@@ -42,13 +42,14 @@
 	function execute(url, { maxOutput, limit }) {
 		return new Promise((resolve) => {
 			const program = new Worker(url);
-			URL.revokeObjectURL(url);
 			let output = '';
 			/** @param {{ status: string, message?: string }} end */
 			const finish = (end) => {
 				clearTimeout(timer);
 				program.onmessage = null;
 				program.terminate();
+				// Not before: Safari may read the address some time after the worker is created.
+				URL.revokeObjectURL(url);
 				resolve({ output, ...end });
 			};
 			// The program watches the clock itself; this is for what it cannot interrupt.

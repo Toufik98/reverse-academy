@@ -13,6 +13,7 @@ export interface Explanations {
 	maybeMissing: () => string;
 	implicitAny: (name: string) => string;
 	typeArgument: (type: string) => string;
+	awaitOutside: () => string;
 	syntax: () => string;
 	other: string;
 }
@@ -22,6 +23,9 @@ const MISMATCH =
 const MISSING_ONE = /Property '([^']+)' is missing in type '[^\n]+' but required in type '([^']+)'/;
 const MISSING_MANY =
 	/is missing the following properties from type '([^\n]+?)': ([^\n]+?)(?:, and \d+ more)?\.?$/m;
+
+/** `await` and `for await` outside an async function, or at the top level. */
+const AWAIT_OUTSIDE = [1103, 1308, 1375, 1378, 1431, 1432];
 
 function missing({ message }: CodeError): { type: string; fields: string[] } | null {
 	const one = MISSING_ONE.exec(message);
@@ -38,6 +42,7 @@ export function mismatch(error: CodeError): { expected: string; received: string
 
 export function explainWith(texts: Explanations, error: CodeError): string {
 	const { code, message } = error;
+	if (AWAIT_OUTSIDE.includes(code)) return texts.awaitOutside();
 	if (code < 2000) return texts.syntax();
 
 	const lack = missing(error);

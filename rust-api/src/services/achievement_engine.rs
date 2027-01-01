@@ -72,7 +72,6 @@ pub async fn check_and_award(
             .await?;
 
             tracing::info!(
-                user_id = %user_id,
                 slug = %slug,
                 xp_reward = %xp_reward,
                 new_level = %new_level,

@@ -1,6 +1,6 @@
 use axum::{
     extract::{Path, State},
-    http::{HeaderMap, StatusCode},
+    http::StatusCode,
     Json,
 };
 use serde::{Deserialize, Serialize};
@@ -8,21 +8,6 @@ use std::sync::Arc;
 use utoipa::ToSchema;
 
 use crate::{error::AppError, AppState};
-
-// ─── Auth ────────────────────────────────────────────────────────────────────
-
-/// Verify admin token from Authorization header.
-fn verify_admin(headers: &HeaderMap, config: &crate::config::AppConfig) -> Result<(), AppError> {
-    let token = headers
-        .get("authorization")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.strip_prefix("Bearer "));
-
-    match token {
-        Some(t) if t == config.admin_token && !t.is_empty() => Ok(()),
-        _ => Err(AppError::Unauthorized),
-    }
-}
 
 // ─── DTOs ────────────────────────────────────────────────────────────────────
 
@@ -150,10 +135,8 @@ pub struct AdminMessage {
     )
 )]
 pub async fn admin_stats(
-    headers: HeaderMap,
     State(state): State<Arc<AppState>>,
 ) -> Result<Json<AdminStatsResponse>, AppError> {
-    verify_admin(&headers, &state.config)?;
     let conn = state
         .db
         .connect()
@@ -243,11 +226,9 @@ pub async fn admin_stats(
     )
 )]
 pub async fn create_path(
-    headers: HeaderMap,
     State(state): State<Arc<AppState>>,
     Json(req): Json<CreatePathRequest>,
 ) -> Result<(StatusCode, Json<AdminMessage>), AppError> {
-    verify_admin(&headers, &state.config)?;
     let conn = state
         .db
         .connect()
@@ -301,12 +282,10 @@ pub async fn create_path(
     )
 )]
 pub async fn update_path(
-    headers: HeaderMap,
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
     Json(req): Json<UpdatePathRequest>,
 ) -> Result<Json<AdminMessage>, AppError> {
-    verify_admin(&headers, &state.config)?;
     let conn = state
         .db
         .connect()
@@ -385,11 +364,9 @@ pub async fn update_path(
     )
 )]
 pub async fn delete_path(
-    headers: HeaderMap,
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
 ) -> Result<Json<AdminMessage>, AppError> {
-    verify_admin(&headers, &state.config)?;
     let conn = state
         .db
         .connect()
@@ -427,12 +404,10 @@ pub async fn delete_path(
     )
 )]
 pub async fn create_step(
-    headers: HeaderMap,
     State(state): State<Arc<AppState>>,
     Path(path_id): Path<String>,
     Json(req): Json<CreateStepRequest>,
 ) -> Result<(StatusCode, Json<AdminMessage>), AppError> {
-    verify_admin(&headers, &state.config)?;
     let conn = state
         .db
         .connect()
@@ -521,12 +496,10 @@ pub async fn create_step(
     )
 )]
 pub async fn update_step(
-    headers: HeaderMap,
     State(state): State<Arc<AppState>>,
     Path((path_id, step_id)): Path<(String, String)>,
     Json(req): Json<UpdateStepRequest>,
 ) -> Result<Json<AdminMessage>, AppError> {
-    verify_admin(&headers, &state.config)?;
     let conn = state
         .db
         .connect()
@@ -606,11 +579,9 @@ pub async fn update_step(
     )
 )]
 pub async fn delete_step(
-    headers: HeaderMap,
     State(state): State<Arc<AppState>>,
     Path((path_id, step_id)): Path<(String, String)>,
 ) -> Result<Json<AdminMessage>, AppError> {
-    verify_admin(&headers, &state.config)?;
     let conn = state
         .db
         .connect()
@@ -660,12 +631,10 @@ pub async fn delete_step(
     )
 )]
 pub async fn reorder_steps(
-    headers: HeaderMap,
     State(state): State<Arc<AppState>>,
     Path(path_id): Path<String>,
     Json(req): Json<ReorderRequest>,
 ) -> Result<Json<AdminMessage>, AppError> {
-    verify_admin(&headers, &state.config)?;
     let conn = state
         .db
         .connect()
@@ -706,11 +675,9 @@ pub async fn reorder_steps(
     )
 )]
 pub async fn import_path(
-    headers: HeaderMap,
     State(state): State<Arc<AppState>>,
     Json(req): Json<ImportPathRequest>,
 ) -> Result<(StatusCode, Json<AdminMessage>), AppError> {
-    verify_admin(&headers, &state.config)?;
     let conn = state
         .db
         .connect()
@@ -793,11 +760,9 @@ pub async fn import_path(
     )
 )]
 pub async fn export_path(
-    headers: HeaderMap,
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
 ) -> Result<Json<serde_json::Value>, AppError> {
-    verify_admin(&headers, &state.config)?;
     let conn = state
         .db
         .connect()

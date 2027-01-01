@@ -245,7 +245,7 @@ pub async fn delete_user(
     )
     .await?;
 
-    tracing::info!(user_id = %user_id, "User account soft-deleted (7-day grace period)");
+    tracing::info!("User account soft-deleted (7-day grace period)");
 
     Ok(Json(MessageResponse {
         message: "Account scheduled for deletion. You have 7 days to recover it.".to_string(),

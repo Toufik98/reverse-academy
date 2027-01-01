@@ -43,12 +43,36 @@
 		post({ type: 'error', message: message.slice(0, 500) });
 	}
 
-	self.addEventListener('unhandledrejection', (event) => fail(event.reason));
+	self.addEventListener('unhandledrejection', (event) => {
+		event.preventDefault();
+		fail(event.reason);
+	});
+
+	/**
+	 * Goes on once every failed promise has been reported. WebKit reports them before the next task.
+	 * Chromium and Firefox add a task for it when the current one ends, so after a timer that is
+	 * already waiting but before the next timer: hence two in a row. No promise is made to fail here
+	 * as a landmark, since Firefox writes it to the console even when the event is cancelled.
+	 * @param {Function} step
+	 */
+	function whenReported(step) {
+		later(() => later(step, 0), 0);
+	}
+
+	/** @type {{ __probe?: Function }} */
+	const exported = {};
 	try {
-		program({ log: write, info: write, warn: write, error: write }, {}, tick);
+		program({ log: write, info: write, warn: write, error: write }, exported, tick);
 	} catch (error) {
 		fail(error);
 	}
-	// Promises already settled run before this.
-	later(() => post({ type: 'done' }), 0);
+	// No promise is left to settle by then.
+	whenReported(() => {
+		try {
+			exported.__probe?.();
+		} catch (error) {
+			fail(error);
+		}
+		whenReported(() => post({ type: 'done' }));
+	});
 })
